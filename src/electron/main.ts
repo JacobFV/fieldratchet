@@ -1,0 +1,144 @@
+// Electron main process — bridges the renderer UI to the fieldratchet core.
+import { app, BrowserWindow, ipcMain, dialog } from "electron";
+import * as fs from "fs";
+import * as path from "path";
+import {
+  designFromSchematic, improve, scoreLayout, DEFAULT_WEIGHTS,
+  writeBoard, renderBoardSVG, renderHeatmapSVG, renderLearningCurveSVG,
+  Design, Layout, Ruleset, IterationRecord, Score,
+} from "../core";
+
+const APP_ROOT = path.join(__dirname, "..", "..");
+const EX_DIR = path.join(APP_ROOT, "examples");
+
+// remember last run per-window so we can save the board
+let lastRun: { design: Design; layout: Layout; score: Score; ruleset: Ruleset; name: string } | null = null;
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1480,
+    height: 940,
+    minWidth: 1100,
+    minHeight: 720,
+    backgroundColor: "#0b1020",
+    title: "fieldratchet — self-improving PCB layout",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.loadFile(path.join(APP_ROOT, "app", "index.html"));
+  return win;
+}
+
+function loadExamples(): any[] {
+  const idx = path.join(EX_DIR, "index.json");
+  if (!fs.existsSync(idx)) return [];
+  return JSON.parse(fs.readFileSync(idx, "utf8"));
+}
+
+function designForExample(name: string): Design {
+  const ex = loadExamples().find((e) => e.name === name);
+  if (!ex) throw new Error("unknown example: " + name);
+  const schPath = path.join(EX_DIR, ex.schematic);
+  const cfg = JSON.parse(fs.readFileSync(path.join(EX_DIR, ex.config), "utf8"));
+  return designFromSchematic(fs.readFileSync(schPath, "utf8"), {
+    name, width: cfg.board.width, height: cfg.board.height, diffPairs: cfg.board.diffPairs || [],
+  });
+}
+
+ipcMain.handle("examples:list", async () => loadExamples());
+
+ipcMain.handle("schematic:open", async () => {
+  const r = await dialog.showOpenDialog({ filters: [{ name: "KiCad schematic", extensions: ["kicad_sch"] }], properties: ["openFile"] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return r.filePaths[0];
+});
+
+// Run the self-improvement loop, streaming each iteration's render to the UI.
+ipcMain.handle("synth:run", async (evt, opts: { example?: string; schPath?: string; iterations?: number; feedback?: string; useRules?: boolean }) => {
+  const sender = evt.sender;
+  let design: Design;
+  let name: string;
+  if (opts.example) { design = designForExample(opts.example); name = opts.example; }
+  else if (opts.schPath) {
+    name = path.basename(opts.schPath).replace(/\.kicad_sch$/, "");
+    design = designFromSchematic(fs.readFileSync(opts.schPath, "utf8"), { name });
+  } else throw new Error("no input");
+
+  // optionally reuse last run's learned rules (transfer)
+  const ruleset: Ruleset | undefined = (opts.useRules && lastRun) ? lastRun.ruleset : undefined;
+
+  // Collect render frames during the (synchronous) loop, then animate them.
+  const frames: { rec: IterationRecord; boardSVG: string; heatmapSVG: string }[] = [];
+  const res = improve(design, {
+    iterations: opts.iterations ?? 8,
+    feedback: opts.feedback,
+    ruleset,
+    onIteration: (rec, best) => {
+      frames.push({
+        rec,
+        boardSVG: renderBoardSVG(design, best.layout, { title: name }),
+        heatmapSVG: renderHeatmapSVG(design, best.layout, best.score),
+      });
+    },
+  });
+
+  lastRun = { design, layout: res.best.layout, score: res.best.score, ruleset: res.ruleset, name };
+
+  // stream frames with a small delay for a live "learning" feel
+  for (let i = 0; i < frames.length; i++) {
+    sender.send("synth:frame", {
+      index: i, total: frames.length,
+      rec: frames[i].rec,
+      boardSVG: frames[i].boardSVG,
+      heatmapSVG: frames[i].heatmapSVG,
+      curveSVG: renderLearningCurveSVG(res.history.slice(0, i + 1)),
+    });
+    await delay(280);
+  }
+
+  const promoted = res.ruleset.rules.filter((r) => r.status === "promoted");
+  const initial = res.history[0]?.rawScore ?? res.best.score.total;
+  return {
+    name,
+    components: design.components.length,
+    nets: design.nets.length,
+    clusters: design.clusters.map((c) => ({ kind: c.kind, refs: c.refs })),
+    initialScore: initial,
+    finalScore: res.best.score.total,
+    improvementPct: Math.round((1 - res.best.score.total / initial) * 100),
+    score: res.best.score,
+    history: res.history,
+    boardSVG: renderBoardSVG(design, res.best.layout, { title: name }),
+    heatmapSVG: renderHeatmapSVG(design, res.best.layout, res.best.score),
+    curveSVG: renderLearningCurveSVG(res.history),
+    rules: res.ruleset.rules.map((r) => ({ name: r.name, kind: r.kind, origin: r.origin, status: r.status })),
+    learnedRules: promoted.map((r) => r.name),
+  };
+});
+
+ipcMain.handle("board:save", async () => {
+  if (!lastRun) return { ok: false, error: "nothing to save yet" };
+  const r = await dialog.showSaveDialog({ defaultPath: `${lastRun.name}.kicad_pcb`, filters: [{ name: "KiCad PCB", extensions: ["kicad_pcb"] }] });
+  if (r.canceled || !r.filePath) return { ok: false };
+  fs.writeFileSync(r.filePath, writeBoard(lastRun.design, lastRun.layout));
+  return { ok: true, path: r.filePath };
+});
+
+ipcMain.handle("rules:save", async () => {
+  if (!lastRun) return { ok: false };
+  const r = await dialog.showSaveDialog({ defaultPath: `${lastRun.name}.rules.json`, filters: [{ name: "JSON", extensions: ["json"] }] });
+  if (r.canceled || !r.filePath) return { ok: false };
+  fs.writeFileSync(r.filePath, JSON.stringify(lastRun.ruleset, null, 2));
+  return { ok: true, path: r.filePath };
+});
+
+function delay(ms: number) { return new Promise((res) => setTimeout(res, ms)); }
+
+app.whenReady().then(() => {
+  createWindow();
+  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
