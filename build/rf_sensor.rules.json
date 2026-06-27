@@ -1,20 +1,26 @@
 {
   "rules": [
     {
-      "id": "weight_17",
-      "name": "tighten_decoupling",
-      "kind": "weight",
-      "trigger": {},
-      "params": {},
+      "id": "cluster_tight_1",
+      "name": "buck_hot_loop_compaction",
+      "kind": "cluster_tight",
+      "trigger": {
+        "clusterKinds": [
+          "buck_converter"
+        ]
+      },
+      "params": {
+        "clusterKind": "buck_converter"
+      },
       "weightDeltas": {
-        "decap": 0.8
+        "switchLoop": 1
       },
       "status": "promoted",
-      "origin": "auto:decap_far",
+      "origin": "feedback:keep the buck hot loop tight and away from the imu, antenna ",
       "createdIter": 0
     },
     {
-      "id": "push_away_18",
+      "id": "push_away_2",
       "name": "noisy_away_from_sensitive",
       "kind": "push_away",
       "trigger": {
@@ -37,17 +43,17 @@
           "sensor",
           "crystal"
         ],
-        "min": 12
+        "min": 14
       },
       "weightDeltas": {
-        "noisySensitive": 0.5
+        "noisySensitive": 1
       },
       "status": "promoted",
-      "origin": "auto:noisy_sensitive_coupling",
+      "origin": "feedback:keep the buck hot loop tight and away from the imu, antenna ",
       "createdIter": 0
     },
     {
-      "id": "anchor_edge_28",
+      "id": "anchor_edge_3",
       "name": "antenna_to_edge",
       "kind": "anchor_edge",
       "trigger": {
@@ -60,11 +66,24 @@
         "edge": "right"
       },
       "weightDeltas": {
-        "antenna": 0.5
+        "antenna": 1
       },
       "status": "promoted",
-      "origin": "auto:antenna_not_edge",
-      "createdIter": 4
+      "origin": "feedback:keep the buck hot loop tight and away from the imu, antenna ",
+      "createdIter": 0
+    },
+    {
+      "id": "weight_4",
+      "name": "tighten_decoupling",
+      "kind": "weight",
+      "trigger": {},
+      "params": {},
+      "weightDeltas": {
+        "decap": 0.8
+      },
+      "status": "promoted",
+      "origin": "auto:decap_far",
+      "createdIter": 0
     }
   ],
   "weights": {
@@ -73,14 +92,14 @@
     "courtyard": 8,
     "offboard": 12,
     "decap": 10.8,
-    "switchLoop": 9,
-    "noisySensitive": 10.5,
+    "switchLoop": 18,
+    "noisySensitive": 14,
     "usbPair": 5,
-    "antenna": 12,
+    "antenna": 16,
     "highCurrent": 5,
     "thermal": 3,
     "returnPath": 4,
     "drc": 20
   },
-  "version": 4
+  "version": 5
 }

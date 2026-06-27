@@ -1,0 +1,20 @@
+[
+  {
+    "name": "buck_imu",
+    "initial": 1000.77,
+    "final": 526.206527468943,
+    "improved": 47
+  },
+  {
+    "name": "motor_driver",
+    "initial": 1126.79,
+    "final": 502.4626521594688,
+    "improved": 55
+  },
+  {
+    "name": "rf_sensor",
+    "initial": 1150.66,
+    "final": 396.8713663883878,
+    "improved": 66
+  }
+]
