@@ -1,0 +1,23 @@
+[
+  {
+    "name": "buck_imu",
+    "title": "Buck + ESP32 + IMU sensor board",
+    "description": "ESP32-S3 with a TPS62160 buck regulator, USB-C, an ICM-42688 IMU and a 40MHz crystal. The buck switching node and the sensitive IMU/USB nets must be kept apart.",
+    "schematic": "buck_imu/buck_imu.kicad_sch",
+    "config": "buck_imu/fieldratchet.json"
+  },
+  {
+    "name": "motor_driver",
+    "title": "BLDC motor driver board",
+    "description": "STM32G0 + DRV8313 motor driver with a buck regulator and an INA240 current sensor. High-current motor nets and the buck must stay away from the sense/logic.",
+    "schematic": "motor_driver/motor_driver.kicad_sch",
+    "config": "motor_driver/fieldratchet.json"
+  },
+  {
+    "name": "rf_sensor",
+    "title": "BLE RF sensor board",
+    "description": "nRF52840 BLE SoC with a chip antenna, a buck regulator and a BME280 environmental sensor. The antenna needs a clear board-edge keepout away from the switching regulator.",
+    "schematic": "rf_sensor/rf_sensor.kicad_sch",
+    "config": "rf_sensor/fieldratchet.json"
+  }
+]

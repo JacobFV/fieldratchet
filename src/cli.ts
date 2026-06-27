@@ -1,0 +1,272 @@
+#!/usr/bin/env node
+// fieldratchet CLI — schematic in, placed & routed board out, improving each iteration.
+import * as fs from "fs";
+import * as path from "path";
+import {
+  designFromSchematic, improve, synthOnce, defaultRuleset, scoreLayout,
+  writeBoard, renderBoardSVG, renderHeatmapSVG, renderLearningCurveSVG,
+  parseSchematic, buildDesign, RNG, Ruleset, BoardSpec, Design, ImproveResult,
+} from "./core";
+
+function parseArgs(argv: string[]): { _: string[]; flags: Record<string, string | boolean> } {
+  const _: string[] = [];
+  const flags: Record<string, string | boolean> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--")) {
+      const key = a.slice(2);
+      const nx = argv[i + 1];
+      if (nx && !nx.startsWith("--")) { flags[key] = nx; i++; }
+      else flags[key] = true;
+    } else _.push(a);
+  }
+  return { _, flags };
+}
+
+const C = {
+  bold: (s: string) => `\x1b[1m${s}\x1b[0m`,
+  green: (s: string) => `\x1b[32m${s}\x1b[0m`,
+  cyan: (s: string) => `\x1b[36m${s}\x1b[0m`,
+  yellow: (s: string) => `\x1b[33m${s}\x1b[0m`,
+  red: (s: string) => `\x1b[31m${s}\x1b[0m`,
+  dim: (s: string) => `\x1b[2m${s}\x1b[0m`,
+};
+
+function loadConfig(schPath: string, configFlag?: string): Partial<BoardSpec> & { description?: string } {
+  let cfgPath = configFlag;
+  if (!cfgPath) {
+    const guess = path.join(path.dirname(schPath), "fieldratchet.json");
+    if (fs.existsSync(guess)) cfgPath = guess;
+  }
+  if (cfgPath && fs.existsSync(String(cfgPath))) {
+    const raw = JSON.parse(fs.readFileSync(String(cfgPath), "utf8"));
+    const b = raw.board || raw;
+    return { name: raw.name, width: b.width, height: b.height, diffPairs: b.diffPairs || [], description: raw.description };
+  }
+  return {};
+}
+
+function designFor(schPath: string, configFlag?: string): Design {
+  const text = fs.readFileSync(schPath, "utf8");
+  const cfg = loadConfig(schPath, configFlag);
+  const name = cfg.name || path.basename(schPath).replace(/\.kicad_sch$/, "");
+  return designFromSchematic(text, { ...cfg, name });
+}
+
+function cmdInspect(schPath: string) {
+  const text = fs.readFileSync(schPath, "utf8");
+  const raw = parseSchematic(text);
+  console.log(C.bold(`\nSchematic: ${schPath}`));
+  console.log(`  components: ${raw.components.length}   nets: ${raw.nets.length}`);
+  const design = designFor(schPath);
+  console.log(C.bold("\n  Components:"));
+  for (const c of design.components) {
+    console.log(`    ${c.ref.padEnd(5)} ${C.dim((c.value || "").padEnd(12))} ${C.cyan(c.role.padEnd(14))} ${c.libId}`);
+  }
+  console.log(C.bold("\n  Clusters (detected topology):"));
+  for (const cl of design.clusters) {
+    console.log(`    ${C.yellow(cl.kind.padEnd(16))} ${cl.refs.join(", ")}`);
+  }
+  console.log(C.bold("\n  Nets:"));
+  for (const n of design.nets.slice(0, 40)) {
+    console.log(`    ${n.name.padEnd(12)} ${C.dim(n.classes.join(","))}  ${n.pins.length} pins`);
+  }
+}
+
+function scoreTable(label: string, s: ReturnType<typeof scoreLayout>): string {
+  const f = s.field;
+  return [
+    `  ${C.bold(label)}`,
+    `    total score        ${s.total.toFixed(1)}`,
+    `    drc errors         ${s.drcErrors}`,
+    `    ratsnest length    ${s.ratsnestLen.toFixed(0)} mm`,
+    `    route completion   ${(s.routeCompletion * 100).toFixed(0)} %`,
+    `    switch loop area   ${s.switchLoopArea.toFixed(0)} mm²`,
+    `    coupling risk      ${f.coupling.toFixed(2)}`,
+    `    antenna risk       ${f.antenna.toFixed(2)}`,
+    `    thermal risk       ${f.thermal.toFixed(2)}`,
+  ].join("\n");
+}
+
+function writeOutputs(outDir: string, name: string, design: Design, res: ImproveResult) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const board = writeBoard(design, res.best.layout);
+  fs.writeFileSync(path.join(outDir, `${name}.kicad_pcb`), board);
+  fs.writeFileSync(path.join(outDir, `${name}.board.svg`), renderBoardSVG(design, res.best.layout, { title: name }));
+  fs.writeFileSync(path.join(outDir, `${name}.heatmap.svg`), renderHeatmapSVG(design, res.best.layout, res.best.score));
+  fs.writeFileSync(path.join(outDir, `${name}.curve.svg`), renderLearningCurveSVG(res.history));
+  fs.writeFileSync(path.join(outDir, `${name}.rules.json`), JSON.stringify(res.ruleset, null, 2));
+  const report = {
+    name, components: design.components.length, nets: design.nets.length,
+    iterations: res.history.length,
+    initialScore: res.history[0]?.rawScore, finalScore: res.best.score.total,
+    improvementPct: res.history[0] ? Math.round((1 - res.best.score.total / res.history[0].rawScore) * 100) : 0,
+    score: res.best.score, history: res.history,
+    learnedRules: res.ruleset.rules.filter((r) => r.status === "promoted").map((r) => r.name),
+  };
+  fs.writeFileSync(path.join(outDir, `${name}.report.json`), JSON.stringify(report, null, 2));
+  return report;
+}
+
+function printImprovement(res: ImproveResult) {
+  console.log(C.bold("\n  iter   raw     best    drc  switchLoop  coupling  notes"));
+  for (const h of res.history) {
+    const note = h.promoted.length ? C.green(h.note) : C.dim(h.note);
+    console.log(
+      `   ${String(h.iter).padStart(2)}   ${String(h.rawScore).padStart(6)}  ${C.cyan(String(h.bestScore).padStart(6))}` +
+      `   ${String(h.drcErrors).padStart(2)}    ${String(h.switchLoopArea).padStart(7)}    ${String(h.coupling).padStart(5)}   ${note}`,
+    );
+  }
+}
+
+function cmdSynth(schPath: string, flags: Record<string, string | boolean>) {
+  const design = designFor(schPath, flags.config as string);
+  const name = design.name;
+  console.log(C.bold(`\nfieldratchet synth: ${name}`));
+  console.log(`  ${design.components.length} components, ${design.nets.length} nets, ${design.clusters.length} clusters detected`);
+
+  let ruleset: Ruleset | undefined;
+  if (flags.rules && fs.existsSync(String(flags.rules))) {
+    ruleset = JSON.parse(fs.readFileSync(String(flags.rules), "utf8"));
+    console.log(C.dim(`  loaded ${ruleset!.rules.length} learned rules from ${flags.rules}`));
+  }
+  const iterations = flags.iterations ? parseInt(String(flags.iterations)) : 8;
+  const res = improve(design, {
+    iterations, ruleset, feedback: flags.feedback ? String(flags.feedback) : undefined,
+    seed: flags.seed ? parseInt(String(flags.seed)) : 1337,
+  });
+  printImprovement(res);
+  console.log("\n" + scoreTable("final", res.best.score));
+  if (res.best.score.hotspots.length) {
+    console.log(C.bold("\n  remaining hotspots:"));
+    for (const h of res.best.score.hotspots.slice(0, 5)) {
+      console.log(`    ${C.red("•")} ${h.message}  ${C.dim("→ " + h.suggestedAction)}`);
+    }
+  }
+  const outDir = flags.out ? path.dirname(String(flags.out)) : path.join(process.cwd(), "build");
+  const report = writeOutputs(outDir, name, design, res);
+  if (flags.out) {
+    fs.writeFileSync(String(flags.out), writeBoard(design, res.best.layout));
+  }
+  console.log(C.green(`\n  improved ${report.improvementPct}%  (${report.initialScore} → ${report.finalScore.toFixed(1)})`));
+  console.log(C.dim(`  outputs → ${outDir}/${name}.{kicad_pcb,board.svg,heatmap.svg,curve.svg,report.json,rules.json}`));
+  if (report.learnedRules.length) console.log(C.green(`  learned rules: ${report.learnedRules.join(", ")}`));
+}
+
+function cmdDemo(flags: Record<string, string | boolean>) {
+  const exDir = path.join(__dirname, "..", "examples");
+  const indexPath = path.join(exDir, "index.json");
+  if (!fs.existsSync(indexPath)) {
+    console.log(C.red("No examples found. Run `npm run gen-examples` first."));
+    process.exit(1);
+  }
+  const index = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+  const outDir = path.join(process.cwd(), "build");
+  console.log(C.bold("\n=== fieldratchet demo: self-improving PCB layout ===\n"));
+  for (const ex of index) {
+    const schPath = path.join(exDir, ex.schematic);
+    const design = designFor(schPath, path.join(exDir, ex.config));
+    console.log(C.bold(`\n▶ ${ex.title}  (${ex.name})`));
+    const res = improve(design, { iterations: flags.iterations ? parseInt(String(flags.iterations)) : 8 });
+    printImprovement(res);
+    const report = writeOutputs(outDir, ex.name, design, res);
+    console.log(C.green(`  ${report.initialScore} → ${report.finalScore.toFixed(1)}  (improved ${report.improvementPct}%)`));
+  }
+  // transfer demo: learn on buck_imu, apply to motor_driver
+  console.log(C.bold("\n▶ transfer: rules learned on buck_imu applied to motor_driver"));
+  const buck = designFor(path.join(exDir, "buck_imu/buck_imu.kicad_sch"), path.join(exDir, "buck_imu/fieldratchet.json"));
+  const buckRes = improve(buck, { iterations: 6, feedback: "keep the buck hot loop tight and away from the imu" });
+  const motor = designFor(path.join(exDir, "motor_driver/motor_driver.kicad_sch"), path.join(exDir, "motor_driver/fieldratchet.json"));
+  const cold = improve(motor, { iterations: 8, seed: 7 });
+  const warm = improve(motor, { iterations: 8, seed: 7, ruleset: buckRes.ruleset });
+  const learned = buckRes.ruleset.rules.filter((r) => r.status === "promoted").map((r) => r.name);
+  // physical EMI/thermal risk is what the learned EE rules actually target.
+  const phys = (s: typeof cold.best.score) => s.switchLoopArea + s.field.coupling * 100 + s.field.thermal * 50;
+  console.log(C.dim(`  (rules carried over: ${learned.join(", ") || "none"})`));
+  console.log(`  physical EMI/thermal risk without learned rules: ${phys(cold.best.score).toFixed(1)}`);
+  console.log(`  physical EMI/thermal risk WITH buck-learned rules: ${C.cyan(phys(warm.best.score).toFixed(1))}`);
+  const delta = Math.round((1 - phys(warm.best.score) / phys(cold.best.score)) * 100);
+  console.log(delta > 0
+    ? C.green(`  the rules learned on the buck board cut field risk ${delta}% on a brand-new motor board — zero new feedback`)
+    : C.dim(`  (transfer delta ${delta}%)`));
+  console.log(C.dim(`\n  all outputs in ${outDir}/`));
+}
+
+function cmdBatch(target: string, flags: Record<string, string | boolean>) {
+  const files: string[] = [];
+  const stat = fs.existsSync(target) ? fs.statSync(target) : null;
+  if (stat?.isDirectory()) {
+    const walk = (d: string) => {
+      for (const e of fs.readdirSync(d)) {
+        const p = path.join(d, e);
+        if (fs.statSync(p).isDirectory()) walk(p);
+        else if (p.endsWith(".kicad_sch")) files.push(p);
+      }
+    };
+    walk(target);
+  } else if (target.endsWith(".kicad_sch")) files.push(target);
+  if (!files.length) { console.log(C.red("no .kicad_sch files found")); process.exit(1); }
+  console.log(C.bold(`\nfieldratchet batch: ${files.length} schematic(s)`));
+  const outRoot = flags.out ? String(flags.out) : path.join(process.cwd(), "build");
+  const summary: any[] = [];
+  for (const f of files) {
+    const design = designFor(f);
+    const res = improve(design, { iterations: flags.iterations ? parseInt(String(flags.iterations)) : 8 });
+    const report = writeOutputs(outRoot, design.name, design, res);
+    summary.push({ name: design.name, initial: report.initialScore, final: report.finalScore, improved: report.improvementPct });
+    console.log(`  ${design.name.padEnd(18)} ${String(report.initialScore).padStart(7)} → ${C.cyan(report.finalScore.toFixed(1).padStart(7))}  (${C.green(report.improvementPct + "%")})`);
+  }
+  fs.writeFileSync(path.join(outRoot, "batch-summary.json"), JSON.stringify(summary, null, 2));
+  console.log(C.dim(`\n  summary → ${outRoot}/batch-summary.json`));
+}
+
+function cmdLearn(schPath: string, flags: Record<string, string | boolean>) {
+  const design = designFor(schPath, flags.config as string);
+  const feedback = String(flags.feedback || "");
+  if (!feedback) { console.log(C.red("--feedback \"...\" required")); process.exit(1); }
+  let ruleset: Ruleset | undefined;
+  if (flags.rules && fs.existsSync(String(flags.rules))) ruleset = JSON.parse(fs.readFileSync(String(flags.rules), "utf8"));
+  const res = improve(design, { iterations: 4, feedback, ruleset });
+  const outRules = String(flags.out || flags.rules || "rules.json");
+  fs.writeFileSync(outRules, JSON.stringify(res.ruleset, null, 2));
+  console.log(C.green(`\n  feedback compiled into ${res.ruleset.rules.length} rule(s) → ${outRules}`));
+  for (const r of res.ruleset.rules) console.log(`    ${C.cyan(r.name)}  ${C.dim(r.origin)}`);
+}
+
+function help() {
+  console.log(`
+${C.bold("fieldratchet")} — a self-improving PCB layout compiler (schematic → board)
+
+${C.bold("Usage:")}
+  fieldratchet inspect <board.kicad_sch>
+  fieldratchet synth   <board.kicad_sch> [--out out.kicad_pcb] [--iterations N]
+                                          [--rules rules.json] [--feedback "..."] [--config cfg.json]
+  fieldratchet learn   <board.kicad_sch> --feedback "keep buck away from imu" [--out rules.json]
+  fieldratchet batch   <dir|file>        [--iterations N] [--out build/]
+  fieldratchet demo                       [--iterations N]
+
+${C.dim("Outputs per board: .kicad_pcb, .board.svg, .heatmap.svg, .curve.svg, .report.json, .rules.json")}
+`);
+}
+
+function main() {
+  const { _, flags } = parseArgs(process.argv.slice(2));
+  const cmd = _[0];
+  try {
+    switch (cmd) {
+      case "inspect": cmdInspect(_[1]); break;
+      case "synth": cmdSynth(_[1], flags); break;
+      case "learn": cmdLearn(_[1], flags); break;
+      case "batch": cmdBatch(_[1], flags); break;
+      case "demo": cmdDemo(flags); break;
+      case undefined: case "help": case "--help": help(); break;
+      default: console.log(C.red(`unknown command: ${cmd}`)); help(); process.exit(1);
+    }
+  } catch (e: any) {
+    console.error(C.red("error: " + (e?.message || e)));
+    if (flags.debug) console.error(e?.stack);
+    process.exit(1);
+  }
+}
+
+main();

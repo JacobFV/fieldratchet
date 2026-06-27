@@ -1,0 +1,329 @@
+{
+  "name": "rf_sensor",
+  "components": 13,
+  "nets": 11,
+  "iterations": 8,
+  "initialScore": 1150.66,
+  "finalScore": 396.8713663883878,
+  "improvementPct": 66,
+  "score": {
+    "total": 396.8713663883878,
+    "terms": {
+      "ratsnest": 21.718506849809078,
+      "crossings": 16,
+      "courtyard": 23.67614434914728,
+      "offboard": 0,
+      "decap": 56.9749640502019,
+      "switchLoop": 2.20249925031661,
+      "noisySensitive": 54.33514112331842,
+      "usbPair": 0,
+      "antenna": 36,
+      "highCurrent": 65.53003334496398,
+      "thermal": 0,
+      "returnPath": 0.4340774206305653,
+      "drc": 120
+    },
+    "drcErrors": 6,
+    "drcWarnings": 2,
+    "ratsnestLen": 21.718506849809078,
+    "ratsnestCrossings": 8,
+    "courtyardOverlaps": 2.95951804364341,
+    "routeCompletion": 1,
+    "switchLoopArea": 4.894442778481356,
+    "field": {
+      "coupling": 0.19405407544042294,
+      "returnPath": 0.005425967757882066,
+      "switching": 0.024472213892406777,
+      "antenna": 0.1125,
+      "thermal": 0
+    },
+    "hotspots": [
+      {
+        "kind": "noisy_sensitive_coupling",
+        "severity": "medium",
+        "at": {
+          "x": 32.083604197778016,
+          "y": 13.152075952171819
+        },
+        "nets": [
+          "SWDIO",
+          "RF"
+        ],
+        "message": "SWDIO within 3.8mm of sensitive RF",
+        "suggestedAction": "increase spacing between SWDIO and RF"
+      },
+      {
+        "kind": "noisy_sensitive_coupling",
+        "severity": "medium",
+        "at": {
+          "x": 27.74279225977728,
+          "y": 12.256687785603791
+        },
+        "nets": [
+          "SWDIO",
+          "SCL"
+        ],
+        "message": "SWDIO within 5.3mm of sensitive SCL",
+        "suggestedAction": "increase spacing between SWDIO and SCL"
+      },
+      {
+        "kind": "noisy_sensitive_coupling",
+        "severity": "medium",
+        "at": {
+          "x": 27.301084660437784,
+          "y": 12.500443495224701
+        },
+        "nets": [
+          "SWDIO",
+          "XTAL1"
+        ],
+        "message": "SWDIO within 6.0mm of sensitive XTAL1",
+        "suggestedAction": "increase spacing between SWDIO and XTAL1"
+      },
+      {
+        "kind": "antenna_not_edge",
+        "severity": "medium",
+        "at": {
+          "ref": "ANT1",
+          "x": 37.75,
+          "y": 9.350000000000001,
+          "rot": 180,
+          "side": "front"
+        },
+        "refs": [
+          "ANT1"
+        ],
+        "message": "antenna ANT1 is 8.3mm from nearest edge",
+        "suggestedAction": "move ANT1 to a board edge and keep copper clear"
+      }
+    ]
+  },
+  "history": [
+    {
+      "iter": 0,
+      "rawScore": 1150.66,
+      "bestScore": 447.7,
+      "terms": {
+        "ratsnest": 23.042486393562,
+        "crossings": 20,
+        "courtyard": 32.34628485283486,
+        "offboard": 0,
+        "decap": 56.9749640502019,
+        "switchLoop": 5.572604360182735,
+        "noisySensitive": 50.36135332214708,
+        "usbPair": 0,
+        "antenna": 36,
+        "highCurrent": 62.97253469663126,
+        "thermal": 0,
+        "returnPath": 0.4340774206305653,
+        "drc": 160
+      },
+      "drcErrors": 8,
+      "switchLoopArea": 12.38,
+      "coupling": 0.18,
+      "routeCompletion": 1,
+      "rulesActive": 2,
+      "promoted": [
+        "tighten_decoupling",
+        "noisy_away_from_sensitive"
+      ],
+      "note": "learned: tighten_decoupling, noisy_away_from_sensitive"
+    },
+    {
+      "iter": 1,
+      "rawScore": 447.7,
+      "bestScore": 447.7,
+      "terms": {
+        "ratsnest": 23.042486393562,
+        "crossings": 20,
+        "courtyard": 32.34628485283486,
+        "offboard": 0,
+        "decap": 56.9749640502019,
+        "switchLoop": 5.572604360182735,
+        "noisySensitive": 50.36135332214708,
+        "usbPair": 0,
+        "antenna": 36,
+        "highCurrent": 62.97253469663126,
+        "thermal": 0,
+        "returnPath": 0.4340774206305653,
+        "drc": 160
+      },
+      "drcErrors": 8,
+      "switchLoopArea": 12.38,
+      "coupling": 0.18,
+      "routeCompletion": 1,
+      "rulesActive": 2,
+      "promoted": [],
+      "note": "refined placement"
+    },
+    {
+      "iter": 2,
+      "rawScore": 447.7,
+      "bestScore": 447.7,
+      "terms": {
+        "ratsnest": 23.042486393562,
+        "crossings": 20,
+        "courtyard": 32.34628485283486,
+        "offboard": 0,
+        "decap": 56.9749640502019,
+        "switchLoop": 5.572604360182735,
+        "noisySensitive": 50.36135332214708,
+        "usbPair": 0,
+        "antenna": 36,
+        "highCurrent": 62.97253469663126,
+        "thermal": 0,
+        "returnPath": 0.4340774206305653,
+        "drc": 160
+      },
+      "drcErrors": 8,
+      "switchLoopArea": 12.38,
+      "coupling": 0.18,
+      "routeCompletion": 1,
+      "rulesActive": 2,
+      "promoted": [],
+      "note": "refined placement"
+    },
+    {
+      "iter": 3,
+      "rawScore": 827.91,
+      "bestScore": 447.7,
+      "terms": {
+        "ratsnest": 23.042486393562,
+        "crossings": 20,
+        "courtyard": 32.34628485283486,
+        "offboard": 0,
+        "decap": 56.9749640502019,
+        "switchLoop": 5.572604360182735,
+        "noisySensitive": 50.36135332214708,
+        "usbPair": 0,
+        "antenna": 36,
+        "highCurrent": 62.97253469663126,
+        "thermal": 0,
+        "returnPath": 0.4340774206305653,
+        "drc": 160
+      },
+      "drcErrors": 8,
+      "switchLoopArea": 12.38,
+      "coupling": 0.18,
+      "routeCompletion": 1,
+      "rulesActive": 2,
+      "promoted": [],
+      "note": "refined placement"
+    },
+    {
+      "iter": 4,
+      "rawScore": 447.7,
+      "bestScore": 401.1,
+      "terms": {
+        "ratsnest": 22.447816496662668,
+        "crossings": 20,
+        "courtyard": 23.67614434914728,
+        "offboard": 0,
+        "decap": 56.9749640502019,
+        "switchLoop": 5.572604360182735,
+        "noisySensitive": 53.01915424585115,
+        "usbPair": 0,
+        "antenna": 36,
+        "highCurrent": 62.97253469663126,
+        "thermal": 0,
+        "returnPath": 0.4340774206305653,
+        "drc": 120
+      },
+      "drcErrors": 6,
+      "switchLoopArea": 12.38,
+      "coupling": 0.19,
+      "routeCompletion": 1,
+      "rulesActive": 3,
+      "promoted": [
+        "antenna_to_edge"
+      ],
+      "note": "learned: antenna_to_edge"
+    },
+    {
+      "iter": 5,
+      "rawScore": 396.87,
+      "bestScore": 396.87,
+      "terms": {
+        "ratsnest": 21.718506849809078,
+        "crossings": 16,
+        "courtyard": 23.67614434914728,
+        "offboard": 0,
+        "decap": 56.9749640502019,
+        "switchLoop": 2.20249925031661,
+        "noisySensitive": 54.33514112331842,
+        "usbPair": 0,
+        "antenna": 36,
+        "highCurrent": 65.53003334496398,
+        "thermal": 0,
+        "returnPath": 0.4340774206305653,
+        "drc": 120
+      },
+      "drcErrors": 6,
+      "switchLoopArea": 4.89,
+      "coupling": 0.19,
+      "routeCompletion": 1,
+      "rulesActive": 3,
+      "promoted": [],
+      "note": "refined placement"
+    },
+    {
+      "iter": 6,
+      "rawScore": 396.87,
+      "bestScore": 396.87,
+      "terms": {
+        "ratsnest": 21.718506849809078,
+        "crossings": 16,
+        "courtyard": 23.67614434914728,
+        "offboard": 0,
+        "decap": 56.9749640502019,
+        "switchLoop": 2.20249925031661,
+        "noisySensitive": 54.33514112331842,
+        "usbPair": 0,
+        "antenna": 36,
+        "highCurrent": 65.53003334496398,
+        "thermal": 0,
+        "returnPath": 0.4340774206305653,
+        "drc": 120
+      },
+      "drcErrors": 6,
+      "switchLoopArea": 4.89,
+      "coupling": 0.19,
+      "routeCompletion": 1,
+      "rulesActive": 3,
+      "promoted": [],
+      "note": "refined placement"
+    },
+    {
+      "iter": 7,
+      "rawScore": 396.87,
+      "bestScore": 396.87,
+      "terms": {
+        "ratsnest": 21.718506849809078,
+        "crossings": 16,
+        "courtyard": 23.67614434914728,
+        "offboard": 0,
+        "decap": 56.9749640502019,
+        "switchLoop": 2.20249925031661,
+        "noisySensitive": 54.33514112331842,
+        "usbPair": 0,
+        "antenna": 36,
+        "highCurrent": 65.53003334496398,
+        "thermal": 0,
+        "returnPath": 0.4340774206305653,
+        "drc": 120
+      },
+      "drcErrors": 6,
+      "switchLoopArea": 4.89,
+      "coupling": 0.19,
+      "routeCompletion": 1,
+      "rulesActive": 3,
+      "promoted": [],
+      "note": "refined placement"
+    }
+  ],
+  "learnedRules": [
+    "tighten_decoupling",
+    "noisy_away_from_sensitive",
+    "antenna_to_edge"
+  ]
+}
