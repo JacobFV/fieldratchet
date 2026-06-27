@@ -1,0 +1,25 @@
+{
+  "name": "fieldratchet",
+  "version": "0.1.0",
+  "description": "A recursively self-improving AI for PCB design: schematic in, placed & routed board out — getting better on every iteration.",
+  "author": "fieldratchet",
+  "license": "MIT",
+  "main": "dist/electron/main.js",
+  "type": "commonjs",
+  "bin": {
+    "fieldratchet": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "gen-examples": "node dist/scripts/gen-examples.js",
+    "cli": "node dist/cli.js",
+    "start": "electron .",
+    "app": "npm run build && npm run gen-examples && electron .",
+    "demo": "npm run build && npm run gen-examples && node dist/cli.js demo"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "electron": "^30.0.0",
+    "typescript": "^5.4.0"
+  }
+}
