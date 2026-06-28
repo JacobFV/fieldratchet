@@ -1,5 +1,19 @@
 [
   {
+    "name": "mainboard",
+    "title": "Autonomy mainboard (SoC + 4× BLDC + radios + Ethernet)",
+    "description": "A ~200-part autonomy mainboard: AM62 SoC + RP2040 + ICE40 FPGA, dual LPDDR4 on a shared 16-bit bus, a six-rail switching power tree, FOUR 3-phase BLDC channels (24 FETs), an 8-chip sensor bus, two radios, Ethernet/CAN/RS485/USB, three crystals and ~70 decaps. Hundreds of fine SPI/I2C/DQ/PWM nets and high-current motor phases must coexist.",
+    "schematic": "mainboard/mainboard.kicad_sch",
+    "config": "mainboard/fieldratchet.json"
+  },
+  {
+    "name": "robot_soc",
+    "title": "Robotics control SoC (BLDC + radio + sensors)",
+    "description": "STM32H7 driving a 3-phase BLDC power stage (DRV8353 + 6 FETs + shunts), an nRF52840 radio with matching network, a 3-buck power tree, USB-C, CAN, and a 4-chip sensor cluster. Dozens of fine SPI/I2C/PWM nets, three switching nodes, and high-current motor phases must coexist without coupling.",
+    "schematic": "robot_soc/robot_soc.kicad_sch",
+    "config": "robot_soc/fieldratchet.json"
+  },
+  {
     "name": "buck_imu",
     "title": "Buck + ESP32 + IMU sensor board",
     "description": "ESP32-S3 with a TPS62160 buck regulator, USB-C, an ICM-42688 IMU and a 40MHz crystal. The buck switching node and the sensitive IMU/USB nets must be kept apart.",

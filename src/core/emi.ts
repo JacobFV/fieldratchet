@@ -77,23 +77,25 @@ interface Grid {
   rows: number;
   layer: number;   // cols * rows
   size: number;    // cols * rows * 3
+  ox: number;      // world-mm origin x of cell (0,0)  (for windowed/zoomed sims)
+  oy: number;      // world-mm origin y of cell (0,0)
 }
 
-function makeGrid(W: number, H: number, cell: number): Grid {
+function makeGrid(W: number, H: number, cell: number, ox = 0, oy = 0): Grid {
   const cols = Math.max(1, Math.ceil(W / cell));
   const rows = Math.max(1, Math.ceil(H / cell));
   const layer = cols * rows;
-  return { cell, cols, rows, layer, size: layer * 3 };
+  return { cell, cols, rows, layer, size: layer * 3, ox, oy };
 }
 
 function cellIndex(g: Grid, cx: number, cy: number, z: number): number {
   return cx + cy * g.cols + z * g.layer;
 }
 
-// World mm -> clamped (cx, cy) cell coordinate.
+// World mm -> clamped (cx, cy) cell coordinate (relative to the grid origin).
 function worldToCell(g: Grid, p: Pt): { cx: number; cy: number } {
-  let cx = Math.floor(p.x / g.cell);
-  let cy = Math.floor(p.y / g.cell);
+  let cx = Math.floor((p.x - g.ox) / g.cell);
+  let cy = Math.floor((p.y - g.oy) / g.cell);
   if (cx < 0) cx = 0; else if (cx >= g.cols) cx = g.cols - 1;
   if (cy < 0) cy = 0; else if (cy >= g.rows) cy = g.rows - 1;
   return { cx, cy };
@@ -308,10 +310,14 @@ function simulateLevel(
 export function validateEmiProgressive(
   design: Design,
   layout: Layout,
-  opts?: { levels?: number[]; steps?: number },
+  opts?: { levels?: number[]; steps?: number; window?: { x: number; y: number; w: number; h: number } },
 ): EmiReport {
-  const W = design.board.width;
-  const H = design.board.height;
+  // optional region-of-interest window (mm) for zoomed/fine simulation (down to µm)
+  const win = opts?.window;
+  const W = win ? win.w : design.board.width;
+  const H = win ? win.h : design.board.height;
+  const OX = win ? win.x : 0;
+  const OY = win ? win.y : 0;
 
   const levels = opts?.levels ?? [4, 2, 1];
 
@@ -326,7 +332,7 @@ export function validateEmiProgressive(
   for (let li = 0; li < levels.length; li++) {
     const cell = levels[li];
     if (!(cell > 0)) continue;
-    const g = makeGrid(W, H, cell);
+    const g = makeGrid(W, H, cell, OX, OY);
     // cap runtime: skip overly fine grids.
     if (g.cols > MAX_CELLS_PER_AXIS || g.rows > MAX_CELLS_PER_AXIS) continue;
 

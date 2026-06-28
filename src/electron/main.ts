@@ -16,9 +16,13 @@ const EX_DIR = path.join(APP_ROOT, "examples");
 let lastRun: { design: Design; layout: Layout; score: Score; ruleset: Ruleset; name: string } | null = null;
 
 function createWindow() {
+  const auto = !!process.env.FR_AUTOPILOT;
   const win = new BrowserWindow({
-    width: 1480,
-    height: 940,
+    width: auto ? 1920 : 1480,
+    height: auto ? 1080 : 940,
+    x: auto ? 0 : undefined,
+    y: auto ? 0 : undefined,
+    frame: !auto,
     minWidth: 1100,
     minHeight: 720,
     backgroundColor: "#0b1020",
@@ -30,8 +34,39 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(APP_ROOT, "app", "index.html"));
+
+  // Demo autopilot (env-gated): drives a real run + tab tour for screen capture.
+  if (process.env.FR_AUTOPILOT) {
+    win.webContents.on("did-finish-load", () => {
+      win.webContents.executeJavaScript(AUTOPILOT).catch(() => {});
+    });
+  }
   return win;
 }
+
+const AUTOPILOT = `(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const q = (s) => document.querySelector(s);
+  for (let i = 0; i < 80 && !q('.example-card'); i++) await sleep(100);
+  await sleep(2600); // lead time for window maximize + recorder start
+  const card = q('.example-card[data-name="robot_soc"]') || q('.example-card'); if (card) card.click();
+  await sleep(700);
+  // keep the live run snappy on the dense board: fewer iterations, EMI off here
+  // (the EMI field is showcased separately). The complex board still renders live.
+  const iters = document.getElementById('iterations');
+  if (iters) { iters.value = '5'; iters.dispatchEvent(new Event('input', { bubbles: true })); }
+  const emi = document.getElementById('emi'); if (emi && emi.checked) emi.click();
+  await sleep(400);
+  const run = document.getElementById('btn-run'); if (run) run.click();
+  const state = document.getElementById('run-state');
+  for (let i = 0; i < 600 && (!state || state.textContent.trim() !== 'done'); i++) await sleep(100);
+  await sleep(700);
+  const tab = (n) => { const t = q('.tab[data-tab="' + n + '"]'); if (t) t.click(); };
+  tab('oscillator'); await sleep(2600);
+  tab('curve'); await sleep(2400);
+  tab('heatmap'); await sleep(2200);
+  tab('board'); await sleep(2000);
+})();`;
 
 function loadExamples(): any[] {
   const idx = path.join(EX_DIR, "index.json");

@@ -41,21 +41,21 @@ function roleStyle(role: Role): RoleStyle {
     case "adc":
     case "imu":
     case "motor_driver":
-      return { body: "#1c3a66", stroke: "#4f86c6" }; // blue-ish
+      return { body: "#181a1e", stroke: "#7e828a" }; // blue-ish
     case "regulator":
     case "inductor":
-      return { body: "#6b3a10", stroke: "#d98a3a" }; // orange
+      return { body: "#1f1d18", stroke: "#9a8d63" }; // orange
     case "connector":
     case "usb":
-      return { body: "#0d4a4a", stroke: "#2fb8b8" }; // teal
+      return { body: "#16191b", stroke: "#6a7074" }; // teal
     case "sensor":
     case "crystal":
-      return { body: "#3a1d5c", stroke: "#9b5fd0" }; // purple
+      return { body: "#1a181f", stroke: "#74727e" }; // purple
     case "rf":
     case "antenna":
-      return { body: "#5c1d4a", stroke: "#d05f9b" }; // magenta
+      return { body: "#1d181c", stroke: "#c08a36" }; // magenta
     default:
-      return { body: "#23252e", stroke: "#5a5f6e" }; // neutral
+      return { body: "#1a1a1e", stroke: "#56565c" }; // neutral
   }
 }
 
@@ -92,8 +92,8 @@ function svgOpen(v: View): string {
 // ---------- shared board geometry ----------
 
 function boardSubstrate(v: View, dim = false): string {
-  const fill = dim ? "#0a201a" : "#0d2a22";
-  const stroke = dim ? "#15553d" : "#1f7a5a";
+  const fill = dim ? "#0c0c0e" : "#101013";
+  const stroke = dim ? "#2a2a2f" : "#3a3a40";
   return `<rect x="0" y="0" width="${fmt(v.W)}" height="${fmt(v.H)}" ` +
     `fill="${fill}" stroke="${stroke}" stroke-width="0.3"/>`;
 }
@@ -102,10 +102,10 @@ function mountingHolesSVG(design: Design): string {
   let out = "";
   for (const m of design.board.mountingHoles) {
     out += `<circle cx="${fmt(m.x)}" cy="${fmt(m.y)}" r="${fmt(m.drill / 2)}" ` +
-      `fill="#05100c" stroke="#9aa0aa" stroke-width="0.25"/>`;
+      `fill="#0a0a0b" stroke="#86868c" stroke-width="0.25"/>`;
     if (m.keepout > 0) {
       out += `<circle cx="${fmt(m.x)}" cy="${fmt(m.y)}" r="${fmt(m.keepout)}" ` +
-        `fill="none" stroke="#9aa0aa" stroke-width="0.1" stroke-dasharray="0.6 0.6" opacity="0.4"/>`;
+        `fill="none" stroke="#86868c" stroke-width="0.1" stroke-dasharray="0.6 0.6" opacity="0.4"/>`;
     }
   }
   return out;
@@ -129,7 +129,7 @@ export function renderBoardSVG(
 
   let s = svgOpen(v);
   s += `<rect x="${-v.margin}" y="${-v.margin}" width="${fmt(v.W + v.margin * 2)}" ` +
-    `height="${fmt(v.H + v.margin * 2)}" fill="#0b1020"/>`;
+    `height="${fmt(v.H + v.margin * 2)}" fill="#0a0a0b"/>`;
   s += boardSubstrate(v);
   s += mountingHolesSVG(design);
 
@@ -175,7 +175,7 @@ export function renderBoardSVG(
         const rotated = (pl.rot % 180) !== 0;
         const pw = rotated ? pad.h : pad.w;
         const ph = rotated ? pad.w : pad.h;
-        const fill = pad.type === "smd" ? "#caa84a" : "#b08a30";
+        const fill = pad.type === "smd" ? "#9c9ca0" : "#74747a";
         const rx = pad.shape === "circle" ? Math.min(pw, ph) / 2 :
           pad.shape === "oval" ? Math.min(pw, ph) / 2 :
           pad.shape === "roundrect" ? 0.12 : 0;
@@ -190,27 +190,27 @@ export function renderBoardSVG(
     }
 
     // ref label at center
-    s += `<text x="${fmt(pl.x)}" y="${fmt(pl.y)}" font-size="0.9" fill="#c8ccd4" ` +
+    s += `<text x="${fmt(pl.x)}" y="${fmt(pl.y)}" font-size="0.9" fill="#c0c0c4" ` +
       `text-anchor="middle" dominant-baseline="central">${esc(comp.ref)}</text>`;
   }
 
   // routes (above components)
   if (showRoutes) {
     for (const seg of layout.routes) {
-      const col = seg.layer === "F.Cu" ? "#d33" : "#3a7bd5";
+      const col = seg.layer === "F.Cu" ? "#c2c2c6" : "#54545a";
       s += `<line x1="${fmt(seg.a.x)}" y1="${fmt(seg.a.y)}" x2="${fmt(seg.b.x)}" y2="${fmt(seg.b.y)}" ` +
         `stroke="${col}" stroke-width="${fmt(seg.width)}" stroke-linecap="round" opacity="0.85"/>`;
     }
     for (const via of layout.vias) {
       const r = Math.max(0.25, design.board.viaDia / 2);
       s += `<circle cx="${fmt(via.at.x)}" cy="${fmt(via.at.y)}" r="${fmt(r)}" ` +
-        `fill="#cccccc" stroke="#7a7f8a" stroke-width="0.08"/>`;
+        `fill="#cccccc" stroke="#5e5e64" stroke-width="0.08"/>`;
     }
   }
 
   // title
   if (opts?.title) {
-    s += `<text x="0.5" y="${fmt(-v.margin + 1.6)}" font-size="1.6" fill="#e6e9f0" ` +
+    s += `<text x="0.5" y="${fmt(-v.margin + 1.6)}" font-size="1.6" fill="#ececed" ` +
       `font-weight="bold">${esc(opts.title)}</text>`;
   }
 
@@ -235,21 +235,21 @@ export function renderHeatmapSVG(design: Design, layout: Layout, score: Score): 
   // gradient defs
   s += `<defs>`;
   s += `<radialGradient id="heatHigh">` +
-    `<stop offset="0%" stop-color="#ff2a2a" stop-opacity="0.85"/>` +
-    `<stop offset="50%" stop-color="#ff7a18" stop-opacity="0.45"/>` +
-    `<stop offset="100%" stop-color="#ff7a18" stop-opacity="0"/></radialGradient>`;
+    `<stop offset="0%" stop-color="#c89038" stop-opacity="0.85"/>` +
+    `<stop offset="50%" stop-color="#b0832f" stop-opacity="0.45"/>` +
+    `<stop offset="100%" stop-color="#b0832f" stop-opacity="0"/></radialGradient>`;
   s += `<radialGradient id="heatMed">` +
-    `<stop offset="0%" stop-color="#ff7a18" stop-opacity="0.7"/>` +
-    `<stop offset="55%" stop-color="#ffb13a" stop-opacity="0.35"/>` +
-    `<stop offset="100%" stop-color="#ffb13a" stop-opacity="0"/></radialGradient>`;
+    `<stop offset="0%" stop-color="#b0832f" stop-opacity="0.7"/>` +
+    `<stop offset="55%" stop-color="#8f7a44" stop-opacity="0.35"/>` +
+    `<stop offset="100%" stop-color="#8f7a44" stop-opacity="0"/></radialGradient>`;
   s += `<radialGradient id="heatLow">` +
-    `<stop offset="0%" stop-color="#ffd23a" stop-opacity="0.55"/>` +
-    `<stop offset="60%" stop-color="#ffe07a" stop-opacity="0.25"/>` +
-    `<stop offset="100%" stop-color="#ffe07a" stop-opacity="0"/></radialGradient>`;
+    `<stop offset="0%" stop-color="#9a8a52" stop-opacity="0.55"/>` +
+    `<stop offset="60%" stop-color="#b0a06a" stop-opacity="0.25"/>` +
+    `<stop offset="100%" stop-color="#b0a06a" stop-opacity="0"/></radialGradient>`;
   s += `</defs>`;
 
   s += `<rect x="${-v.margin}" y="${-v.margin}" width="${fmt(v.W + v.margin * 2)}" ` +
-    `height="${fmt(v.H + v.margin * 2)}" fill="#0b1020"/>`;
+    `height="${fmt(v.H + v.margin * 2)}" fill="#0a0a0b"/>`;
   s += boardSubstrate(v, true);
   s += mountingHolesSVG(design);
 
@@ -259,8 +259,8 @@ export function renderHeatmapSVG(design: Design, layout: Layout, score: Score): 
     const pl = layout.placements[comp.ref];
     if (!pl) continue;
     const cw = courtyardWorld(design, pl);
-    ctx += boxRect(cw, `fill="none" stroke="#3a4050" stroke-width="0.07"`);
-    ctx += `<text x="${fmt(pl.x)}" y="${fmt(pl.y)}" font-size="0.8" fill="#5a6070" ` +
+    ctx += boxRect(cw, `fill="none" stroke="#2e2e34" stroke-width="0.07"`);
+    ctx += `<text x="${fmt(pl.x)}" y="${fmt(pl.y)}" font-size="0.8" fill="#50505a" ` +
       `text-anchor="middle" dominant-baseline="central">${esc(comp.ref)}</text>`;
   }
   s += `<g opacity="0.6">${ctx}</g>`;
@@ -280,15 +280,15 @@ export function renderHeatmapSVG(design: Design, layout: Layout, score: Score): 
   let legend = "";
   legend += `<rect x="0.5" y="${fmt(panelY - top.length * lineH - 5.5)}" ` +
     `width="${fmt(Math.min(v.W - 1, 60))}" height="${fmt(top.length * lineH + 5)}" ` +
-    `fill="#0b1020" opacity="0.78" stroke="#2a3040" stroke-width="0.1"/>`;
+    `fill="#0a0a0b" opacity="0.78" stroke="#26262b" stroke-width="0.1"/>`;
   let ty = panelY - top.length * lineH - 4.0;
-  legend += `<text x="1.2" y="${fmt(ty)}" font-size="1.2" fill="#e6e9f0" font-weight="bold">` +
+  legend += `<text x="1.2" y="${fmt(ty)}" font-size="1.2" fill="#ececed" font-weight="bold">` +
     `Risk hotspots (total ${fmt(score.total)})</text>`;
   ty += lineH;
   for (const h of top) {
-    const col = h.severity === "high" ? "#ff5a5a" : h.severity === "medium" ? "#ffb13a" : "#ffe07a";
+    const col = h.severity === "high" ? "#c2655f" : h.severity === "medium" ? "#8f7a44" : "#b0a06a";
     legend += `<circle cx="1.6" cy="${fmt(ty - 0.35)}" r="0.45" fill="${col}"/>`;
-    legend += `<text x="2.6" y="${fmt(ty)}" font-size="1.0" fill="#c8ccd4">` +
+    legend += `<text x="2.6" y="${fmt(ty)}" font-size="1.0" fill="#c0c0c4">` +
       `${esc(h.kind)}: ${esc(h.message)}</text>`;
     ty += lineH;
   }
@@ -296,24 +296,24 @@ export function renderHeatmapSVG(design: Design, layout: Layout, score: Score): 
 
   // field score bars (top-right)
   const fields: Array<[string, number, string]> = [
-    ["coupling", score.field.coupling, "#d05f9b"],
-    ["returnPath", score.field.returnPath, "#4f86c6"],
-    ["switching", score.field.switching, "#d98a3a"],
-    ["antenna", score.field.antenna, "#9b5fd0"],
-    ["thermal", score.field.thermal, "#ff5a5a"],
+    ["coupling", score.field.coupling, "#c08a36"],
+    ["returnPath", score.field.returnPath, "#7e828a"],
+    ["switching", score.field.switching, "#9a8d63"],
+    ["antenna", score.field.antenna, "#74727e"],
+    ["thermal", score.field.thermal, "#c2655f"],
   ];
   let maxF = 0.0001;
   for (const f of fields) maxF = Math.max(maxF, Math.abs(f[1]));
   const barX = v.W - 18;
   const barMaxW = 14;
   let by = 1.5;
-  let bars = `<text x="${fmt(barX)}" y="${fmt(by)}" font-size="1.1" fill="#e6e9f0" ` +
+  let bars = `<text x="${fmt(barX)}" y="${fmt(by)}" font-size="1.1" fill="#ececed" ` +
     `font-weight="bold">field scores</text>`;
   by += 1.6;
   for (const [name, val, col] of fields) {
     const w = (Math.abs(val) / maxF) * barMaxW;
     bars += `<rect x="${fmt(barX)}" y="${fmt(by - 1.0)}" width="${fmt(w)}" height="1.0" fill="${col}"/>`;
-    bars += `<text x="${fmt(barX)}" y="${fmt(by - 1.3)}" font-size="0.8" fill="#c8ccd4">` +
+    bars += `<text x="${fmt(barX)}" y="${fmt(by - 1.3)}" font-size="0.8" fill="#c0c0c4">` +
       `${esc(name)} ${fmt(val)}</text>`;
     by += 2.0;
   }
@@ -340,12 +340,12 @@ export function renderLearningCurveSVG(history: IterationRecord[]): string {
 
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${PW}" height="${PH}" ` +
     `viewBox="0 0 ${PW} ${PH}" font-family="monospace">`;
-  s += `<rect x="0" y="0" width="${PW}" height="${PH}" fill="#0b1020"/>`;
-  s += `<text x="12" y="22" font-size="14" fill="#e6e9f0" font-weight="bold">` +
+  s += `<rect x="0" y="0" width="${PW}" height="${PH}" fill="#0a0a0b"/>`;
+  s += `<text x="12" y="22" font-size="14" fill="#ececed" font-weight="bold">` +
     `Self-improvement: score per iteration (lower is better)</text>`;
 
   if (history.length === 0) {
-    s += `<text x="${PW / 2}" y="${PH / 2}" font-size="14" fill="#7a8090" ` +
+    s += `<text x="${PW / 2}" y="${PH / 2}" font-size="14" fill="#5e5e64" ` +
       `text-anchor="middle">no iterations yet</text></svg>`;
     return s;
   }
@@ -374,60 +374,60 @@ export function renderLearningCurveSVG(history: IterationRecord[]): string {
     const yv = yMin + ((yMax - yMin) * i) / nGrid;
     const yy = yOf(yv);
     s += `<line x1="${mL}" y1="${fmt(yy)}" x2="${mL + plotW}" y2="${fmt(yy)}" ` +
-      `stroke="#1e2434" stroke-width="1"/>`;
-    s += `<text x="${mL - 6}" y="${fmt(yy + 3)}" font-size="9" fill="#7a8090" ` +
+      `stroke="#16161a" stroke-width="1"/>`;
+    s += `<text x="${mL - 6}" y="${fmt(yy + 3)}" font-size="9" fill="#5e5e64" ` +
       `text-anchor="end">${esc(fmt(yv))}</text>`;
   }
 
   // axes
-  s += `<line x1="${mL}" y1="${mT}" x2="${mL}" y2="${mT + plotH}" stroke="#3a4050" stroke-width="1"/>`;
+  s += `<line x1="${mL}" y1="${mT}" x2="${mL}" y2="${mT + plotH}" stroke="#2e2e34" stroke-width="1"/>`;
   s += `<line x1="${mL}" y1="${mT + plotH}" x2="${mL + plotW}" y2="${mT + plotH}" ` +
-    `stroke="#3a4050" stroke-width="1"/>`;
+    `stroke="#2e2e34" stroke-width="1"/>`;
 
   // raw score (faint)
   let rawPath = "";
   history.forEach((r, i) => {
     rawPath += (i === 0 ? "M" : "L") + `${fmt(xOf(r.iter))} ${fmt(yOf(r.rawScore))} `;
   });
-  s += `<path d="${rawPath.trim()}" fill="none" stroke="#5a6a8a" stroke-width="1.2" opacity="0.55"/>`;
+  s += `<path d="${rawPath.trim()}" fill="none" stroke="#50505a" stroke-width="1.2" opacity="0.55"/>`;
 
   // best score (bright cyan)
   let bestPath = "";
   history.forEach((r, i) => {
     bestPath += (i === 0 ? "M" : "L") + `${fmt(xOf(r.iter))} ${fmt(yOf(r.bestScore))} `;
   });
-  s += `<path d="${bestPath.trim()}" fill="none" stroke="#22d3ee" stroke-width="2"/>`;
+  s += `<path d="${bestPath.trim()}" fill="none" stroke="#c6c6ca" stroke-width="2"/>`;
 
   // promotion markers (triangles)
   for (const r of history) {
     if (r.promoted && r.promoted.length > 0) {
       const cx = xOf(r.iter), cy = yOf(r.bestScore);
       s += `<path d="M${fmt(cx)} ${fmt(cy - 4)} L${fmt(cx - 3.5)} ${fmt(cy + 3)} ` +
-        `L${fmt(cx + 3.5)} ${fmt(cy + 3)} Z" fill="#facc15" stroke="#0b1020" stroke-width="0.5"/>`;
+        `L${fmt(cx + 3.5)} ${fmt(cy + 3)} Z" fill="#c89a3c" stroke="#0a0a0b" stroke-width="0.5"/>`;
     }
   }
 
   // x labels: first/last
-  s += `<text x="${fmt(xOf(xMin))}" y="${mT + plotH + 14}" font-size="9" fill="#7a8090" ` +
+  s += `<text x="${fmt(xOf(xMin))}" y="${mT + plotH + 14}" font-size="9" fill="#5e5e64" ` +
     `text-anchor="middle">iter ${esc(String(xMin))}</text>`;
-  s += `<text x="${fmt(xOf(xMax))}" y="${mT + plotH + 14}" font-size="9" fill="#7a8090" ` +
+  s += `<text x="${fmt(xOf(xMax))}" y="${mT + plotH + 14}" font-size="9" fill="#5e5e64" ` +
     `text-anchor="middle">iter ${esc(String(xMax))}</text>`;
 
   // min/last value annotations
   const last = history[history.length - 1];
   let bestVal = Infinity, bestIter = xMin;
   for (const r of history) if (r.bestScore < bestVal) { bestVal = r.bestScore; bestIter = r.iter; }
-  s += `<text x="${mL + plotW}" y="${mT + plotH + 28}" font-size="10" fill="#22d3ee" ` +
+  s += `<text x="${mL + plotW}" y="${mT + plotH + 28}" font-size="10" fill="#c6c6ca" ` +
     `text-anchor="end">best ${esc(fmt(bestVal))} @ iter ${esc(String(bestIter))} | ` +
     `last ${esc(fmt(last.bestScore))}</text>`;
 
   // legend
   s += `<line x1="${mL}" y1="${mT + plotH + 26}" x2="${mL + 16}" y2="${mT + plotH + 26}" ` +
-    `stroke="#22d3ee" stroke-width="2"/>`;
-  s += `<text x="${mL + 20}" y="${mT + plotH + 29}" font-size="9" fill="#c8ccd4">best</text>`;
+    `stroke="#c6c6ca" stroke-width="2"/>`;
+  s += `<text x="${mL + 20}" y="${mT + plotH + 29}" font-size="9" fill="#c0c0c4">best</text>`;
   s += `<line x1="${mL + 60}" y1="${mT + plotH + 26}" x2="${mL + 76}" y2="${mT + plotH + 26}" ` +
-    `stroke="#5a6a8a" stroke-width="1.2"/>`;
-  s += `<text x="${mL + 80}" y="${mT + plotH + 29}" font-size="9" fill="#c8ccd4">raw</text>`;
+    `stroke="#50505a" stroke-width="1.2"/>`;
+  s += `<text x="${mL + 80}" y="${mT + plotH + 29}" font-size="9" fill="#c0c0c4">raw</text>`;
 
   s += `</svg>`;
   return s;
@@ -454,12 +454,12 @@ export function renderOscillatorSVG(viz: OscViz): string {
 
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" ` +
     `viewBox="0 0 ${W} ${H}" font-family="monospace">`;
-  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="#0b1020"/>`;
+  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="#0a0a0b"/>`;
 
   // header
-  s += `<text x="14" y="22" font-size="14" fill="#e6e9f0" font-weight="bold">` +
+  s += `<text x="14" y="22" font-size="14" fill="#ececed" font-weight="bold">` +
     `coupled-oscillator optimizer</text>`;
-  s += `<text x="14" y="40" font-size="11" fill="#22d3ee">` +
+  s += `<text x="14" y="40" font-size="11" fill="#c6c6ca">` +
     `substrate v${esc(String(viz.substrateVersion))} · ` +
     `${esc(String(viz.batch))} phase seeds raced</text>`;
 
@@ -476,8 +476,8 @@ export function renderOscillatorSVG(viz: OscViz): string {
 
   // ================= (a) LEFT: decoded layout / coupling graph =================
   s += `<rect x="${leftX}" y="${leftY}" width="${leftW}" height="${leftH}" ` +
-    `fill="#0a201a" stroke="#15553d" stroke-width="1" rx="3"/>`;
-  s += `<text x="${leftX + 8}" y="${leftY + 16}" font-size="11" fill="#9aa0aa">` +
+    `fill="#0c0c0e" stroke="#2a2a2f" stroke-width="1" rx="3"/>`;
+  s += `<text x="${leftX + 8}" y="${leftY + 16}" font-size="11" fill="#86868c">` +
     `decoded layout · coupling graph</text>`;
 
   if (nodes.length > 0) {
@@ -519,11 +519,11 @@ export function renderOscillatorSVG(viz: OscViz): string {
       const isRepel = e.k < 0 || e.kind === "repel" || e.kind === "noisy_sensitive";
       if (isRepel) {
         repel += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ` +
-          `stroke="#ff7a18" stroke-width="0.7" stroke-dasharray="3 3" opacity="0.35"/>`;
+          `stroke="#b0832f" stroke-width="0.7" stroke-dasharray="3 3" opacity="0.35"/>`;
       } else {
         const op = Math.min(0.8, 0.12 + Math.abs(e.k) * 0.6);
         attract += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ` +
-          `stroke="#22d3ee" stroke-width="1" opacity="${fmt(op)}"/>`;
+          `stroke="#c6c6ca" stroke-width="1" opacity="${fmt(op)}"/>`;
       }
     }
     s += `<g>${repel}</g><g>${attract}</g>`;
@@ -534,24 +534,24 @@ export function renderOscillatorSVG(viz: OscViz): string {
       const col = roleColorStr(n.role);
       const cx = fmt(px(n.x)), cy = fmt(py(n.y));
       dots += `<circle cx="${cx}" cy="${cy}" r="3.2" fill="${col}" ` +
-        `stroke="#0b1020" stroke-width="0.6"/>`;
-      dots += `<text x="${cx}" y="${fmt(py(n.y) - 5)}" font-size="7" fill="#c8ccd4" ` +
+        `stroke="#0a0a0b" stroke-width="0.6"/>`;
+      dots += `<text x="${cx}" y="${fmt(py(n.y) - 5)}" font-size="7" fill="#c0c0c4" ` +
         `text-anchor="middle">${esc(n.ref)}</text>`;
     }
     s += dots;
 
     // "showing N/M couplings" note
-    s += `<text x="${leftX + 8}" y="${leftY + leftH - 8}" font-size="9" fill="#7a8090">` +
+    s += `<text x="${leftX + 8}" y="${leftY + leftH - 8}" font-size="9" fill="#5e5e64">` +
       `showing ${esc(String(drawList.length))}/${esc(String(total))} couplings</text>`;
   } else {
     s += `<text x="${leftX + leftW / 2}" y="${leftY + leftH / 2}" font-size="12" ` +
-      `fill="#7a8090" text-anchor="middle">no nodes</text>`;
+      `fill="#5e5e64" text-anchor="middle">no nodes</text>`;
   }
 
   // ================= (b) RIGHT-TOP: phase wheels =================
   s += `<rect x="${rightX}" y="${wheelsY}" width="${rightW}" height="${wheelsH}" ` +
-    `fill="#0a1428" stroke="#1e2434" stroke-width="1" rx="3"/>`;
-  s += `<text x="${rightX + 8}" y="${wheelsY + 16}" font-size="11" fill="#9aa0aa">` +
+    `fill="#0c0c0f" stroke="#16161a" stroke-width="1" rx="3"/>`;
+  s += `<text x="${rightX + 8}" y="${wheelsY + 16}" font-size="11" fill="#86868c">` +
     `phase wheels (Kuramoto sync)</text>`;
 
   // draw one unit-circle of phases; `pick` selects θx or θy from each node
@@ -560,12 +560,12 @@ export function renderOscillatorSVG(viz: OscViz): string {
     pick: (n: { thetaX: number; thetaY: number }) => number,
   ): string => {
     let out = `<circle cx="${fmt(cx)}" cy="${fmt(cy)}" r="${fmt(r)}" fill="none" ` +
-      `stroke="#2a3040" stroke-width="1"/>`;
+      `stroke="#26262b" stroke-width="1"/>`;
     // cross-hairs
     out += `<line x1="${fmt(cx - r)}" y1="${fmt(cy)}" x2="${fmt(cx + r)}" y2="${fmt(cy)}" ` +
-      `stroke="#1e2434" stroke-width="0.6"/>`;
+      `stroke="#16161a" stroke-width="0.6"/>`;
     out += `<line x1="${fmt(cx)}" y1="${fmt(cy - r)}" x2="${fmt(cx)}" y2="${fmt(cy + r)}" ` +
-      `stroke="#1e2434" stroke-width="0.6"/>`;
+      `stroke="#16161a" stroke-width="0.6"/>`;
     for (const n of nodes) {
       const th = pick(n);
       if (!isFinite(th)) continue;
@@ -574,7 +574,7 @@ export function renderOscillatorSVG(viz: OscViz): string {
       out += `<circle cx="${fmt(dx)}" cy="${fmt(dy)}" r="3" fill="${roleColorStr(n.role)}" ` +
         `opacity="0.9"/>`;
     }
-    out += `<text x="${fmt(cx)}" y="${fmt(cy + r + 16)}" font-size="12" fill="#e6e9f0" ` +
+    out += `<text x="${fmt(cx)}" y="${fmt(cy + r + 16)}" font-size="12" fill="#ececed" ` +
       `text-anchor="middle">${esc(label)}</text>`;
     return out;
   };
@@ -590,8 +590,8 @@ export function renderOscillatorSVG(viz: OscViz): string {
 
   // ================= (c) RIGHT-BOTTOM: order parameter R(t) =================
   s += `<rect x="${rightX}" y="${chartY}" width="${rightW}" height="${chartH}" ` +
-    `fill="#0a1428" stroke="#1e2434" stroke-width="1" rx="3"/>`;
-  s += `<text x="${rightX + 8}" y="${chartY + 16}" font-size="11" fill="#e6e9f0" ` +
+    `fill="#0c0c0f" stroke="#16161a" stroke-width="1" rx="3"/>`;
+  s += `<text x="${rightX + 8}" y="${chartY + 16}" font-size="11" fill="#ececed" ` +
     `font-weight="bold">global sync R(t)</text>`;
 
   {
@@ -606,14 +606,14 @@ export function renderOscillatorSVG(viz: OscViz): string {
 
     // axis: R = 0 and R = 1 marked
     s += `<line x1="${fmt(cmL)}" y1="${fmt(cmB)}" x2="${fmt(cmR)}" y2="${fmt(cmB)}" ` +
-      `stroke="#3a4050" stroke-width="1"/>`;
+      `stroke="#2e2e34" stroke-width="1"/>`;
     s += `<line x1="${fmt(cmL)}" y1="${fmt(cmT)}" x2="${fmt(cmL)}" y2="${fmt(cmB)}" ` +
-      `stroke="#3a4050" stroke-width="1"/>`;
+      `stroke="#2e2e34" stroke-width="1"/>`;
     s += `<line x1="${fmt(cmL)}" y1="${fmt(yOf(1))}" x2="${fmt(cmR)}" y2="${fmt(yOf(1))}" ` +
-      `stroke="#1e2434" stroke-width="1" stroke-dasharray="3 3"/>`;
-    s += `<text x="${fmt(cmL - 5)}" y="${fmt(yOf(1) + 3)}" font-size="9" fill="#7a8090" ` +
+      `stroke="#16161a" stroke-width="1" stroke-dasharray="3 3"/>`;
+    s += `<text x="${fmt(cmL - 5)}" y="${fmt(yOf(1) + 3)}" font-size="9" fill="#5e5e64" ` +
       `text-anchor="end">1</text>`;
-    s += `<text x="${fmt(cmL - 5)}" y="${fmt(yOf(0) + 3)}" font-size="9" fill="#7a8090" ` +
+    s += `<text x="${fmt(cmL - 5)}" y="${fmt(yOf(0) + 3)}" font-size="9" fill="#5e5e64" ` +
       `text-anchor="end">0</text>`;
 
     // orderX in a fainter line
@@ -622,7 +622,7 @@ export function renderOscillatorSVG(viz: OscViz): string {
       orderX.forEach((val, i) => {
         p += (i === 0 ? "M" : "L") + `${fmt(xOf(i))} ${fmt(yOf(val))} `;
       });
-      s += `<path d="${p.trim()}" fill="none" stroke="#5a6a8a" stroke-width="1.2" opacity="0.6"/>`;
+      s += `<path d="${p.trim()}" fill="none" stroke="#50505a" stroke-width="1.2" opacity="0.6"/>`;
     }
     // global order R(t) bright cyan
     if (order.length > 0) {
@@ -630,13 +630,13 @@ export function renderOscillatorSVG(viz: OscViz): string {
       order.forEach((val, i) => {
         p += (i === 0 ? "M" : "L") + `${fmt(xOf(i))} ${fmt(yOf(val))} `;
       });
-      s += `<path d="${p.trim()}" fill="none" stroke="#22d3ee" stroke-width="2"/>`;
+      s += `<path d="${p.trim()}" fill="none" stroke="#c6c6ca" stroke-width="2"/>`;
       const lastR = order[order.length - 1];
-      s += `<text x="${fmt(cmR)}" y="${fmt(cmT + 10)}" font-size="10" fill="#22d3ee" ` +
+      s += `<text x="${fmt(cmR)}" y="${fmt(cmT + 10)}" font-size="10" fill="#c6c6ca" ` +
         `text-anchor="end">R=${esc(fmt(lastR))}</text>`;
     } else {
       s += `<text x="${fmt(cmL + plotW / 2)}" y="${fmt(cmT + plotH / 2)}" font-size="11" ` +
-        `fill="#7a8090" text-anchor="middle">no sync trace</text>`;
+        `fill="#5e5e64" text-anchor="middle">no sync trace</text>`;
     }
   }
 
@@ -682,7 +682,7 @@ export function renderEmiFieldSVG(design: Design, layout: Layout, emi: EmiReport
 
   let s = svgOpen(v);
   s += `<rect x="${-v.margin}" y="${-v.margin}" width="${fmt(v.W + v.margin * 2)}" ` +
-    `height="${fmt(v.H + v.margin * 2)}" fill="#0b1020"/>`;
+    `height="${fmt(v.H + v.margin * 2)}" fill="#0a0a0b"/>`;
   s += boardSubstrate(v, true);
   s += mountingHolesSVG(design);
 
@@ -703,7 +703,7 @@ export function renderEmiFieldSVG(design: Design, layout: Layout, emi: EmiReport
     }
     s += `<g>${cells}</g>`;
   } else {
-    s += `<text x="${fmt(v.W / 2)}" y="${fmt(v.H / 2)}" font-size="2" fill="#7a8090" ` +
+    s += `<text x="${fmt(v.W / 2)}" y="${fmt(v.H / 2)}" font-size="2" fill="#5e5e64" ` +
       `text-anchor="middle" dominant-baseline="central">no EMI field</text>`;
   }
 
@@ -713,14 +713,14 @@ export function renderEmiFieldSVG(design: Design, layout: Layout, emi: EmiReport
     const pl = layout.placements[comp.ref];
     if (!pl) continue;
     const cw = courtyardWorld(design, pl);
-    ctx += boxRect(cw, `fill="none" stroke="#aab0c0" stroke-width="0.08"`);
-    ctx += `<text x="${fmt(pl.x)}" y="${fmt(pl.y)}" font-size="0.8" fill="#c8ccd4" ` +
+    ctx += boxRect(cw, `fill="none" stroke="#9a9a9e" stroke-width="0.08"`);
+    ctx += `<text x="${fmt(pl.x)}" y="${fmt(pl.y)}" font-size="0.8" fill="#c0c0c4" ` +
       `text-anchor="middle" dominant-baseline="central">${esc(comp.ref)}</text>`;
   }
   s += `<g opacity="0.7">${ctx}</g>`;
 
   // ---- title ----
-  s += `<text x="0.5" y="${fmt(-v.margin + 1.6)}" font-size="1.6" fill="#e6e9f0" ` +
+  s += `<text x="0.5" y="${fmt(-v.margin + 1.6)}" font-size="1.6" fill="#ececed" ` +
     `font-weight="bold">progressive damped-wave EMI field (physics-inspired validation)</text>`;
 
   // ---- info / legend box (board-mm space, top-right) ----
@@ -732,24 +732,24 @@ export function renderEmiFieldSVG(design: Design, layout: Layout, emi: EmiReport
   let by = 1.5;
   let info = "";
   info += `<rect x="${fmt(boxX)}" y="${fmt(by - 1.2)}" width="${fmt(boxW)}" ` +
-    `height="${fmt(rowsN * lineH + 2)}" fill="#0b1020" opacity="0.82" ` +
-    `stroke="#2a3040" stroke-width="0.1"/>`;
-  info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="1.1" fill="#e6e9f0" ` +
+    `height="${fmt(rowsN * lineH + 2)}" fill="#0a0a0b" opacity="0.82" ` +
+    `stroke="#26262b" stroke-width="0.1"/>`;
+  info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="1.1" fill="#ececed" ` +
     `font-weight="bold">${esc(emi.model)}</text>`;
   by += lineH;
-  info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="0.9" fill="#9aa0aa">` +
+  info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="0.9" fill="#86868c">` +
     `cellMm   risk    peak</text>`;
   by += lineH;
   for (const lv of levels) {
-    info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="0.9" fill="#c8ccd4">` +
+    info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="0.9" fill="#c0c0c4">` +
       `${esc(fmt(lv.cellMm))}     ${esc(fmt(lv.risk))}    ${esc(fmt(lv.peak))}</text>`;
     by += lineH;
   }
-  const vcol = emi.converged ? "#22d3ee" : "#ff7a18";
+  const vcol = emi.converged ? "#c6c6ca" : "#b0832f";
   info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="0.9" fill="${vcol}">` +
     `${emi.converged ? "converged" : "not converged"} (Δ ${esc(fmt(emi.convergenceDeltaPct))}%)</text>`;
   by += lineH;
-  info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="0.9" fill="#ff5a5a">` +
+  info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="0.9" fill="#c2655f">` +
     `hottest victim: ${esc(emi.sensitiveProbeMax)}</text>`;
   s += info;
 
