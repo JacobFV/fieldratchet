@@ -6,6 +6,7 @@
 import { Design, Layout, Score, IterationRecord, Role, Hotspot } from "./types";
 import { Box, Pt } from "./geometry";
 import { padWorld, courtyardWorld, netPads, mstEdges } from "./layoututil";
+import { OscViz, EmiReport } from "./oscTypes";
 
 // ---------- tiny helpers ----------
 
@@ -322,6 +323,13 @@ export function renderHeatmapSVG(design: Design, layout: Layout, score: Score): 
   return s;
 }
 
+// ---------- role color for free-form role strings ----------
+// OscVizNode.role is a plain string (not the Role union), so route it through
+// roleStyle() by casting; the default branch handles anything unrecognized.
+function roleColorStr(role: string): string {
+  return roleStyle(role as Role).stroke;
+}
+
 // ---------- 3) learning curve ----------
 
 export function renderLearningCurveSVG(history: IterationRecord[]): string {
@@ -420,6 +428,330 @@ export function renderLearningCurveSVG(history: IterationRecord[]): string {
   s += `<line x1="${mL + 60}" y1="${mT + plotH + 26}" x2="${mL + 76}" y2="${mT + plotH + 26}" ` +
     `stroke="#5a6a8a" stroke-width="1.2"/>`;
   s += `<text x="${mL + 80}" y="${mT + plotH + 29}" font-size="9" fill="#c8ccd4">raw</text>`;
+
+  s += `</svg>`;
+  return s;
+}
+
+// ---------- 4) coupled-oscillator optimizer ----------
+
+/**
+ * Visualize the coupled-oscillator (Kuramoto-style) placement optimizer.
+ *
+ * Three panels on one dark canvas (~960x560):
+ *   LEFT        decoded layout + coupling graph (nodes at decoded mm coords)
+ *   RIGHT-TOP   two phase wheels (θx, θy) showing synchronization clumping
+ *   RIGHT-BOTTOM  global order parameter R(t) line chart
+ *
+ * Everything is rendered in screen-pixel coordinates so the panels can be laid
+ * out side-by-side; the left panel auto-scales the board-mm node coordinates to
+ * fit its region. Guarded against empty node/edge/order inputs.
+ */
+export function renderOscillatorSVG(viz: OscViz): string {
+  const W = 960, H = 560;
+  const nodes = viz.nodes || [];
+  const edges = viz.edges || [];
+
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" ` +
+    `viewBox="0 0 ${W} ${H}" font-family="monospace">`;
+  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="#0b1020"/>`;
+
+  // header
+  s += `<text x="14" y="22" font-size="14" fill="#e6e9f0" font-weight="bold">` +
+    `coupled-oscillator optimizer</text>`;
+  s += `<text x="14" y="40" font-size="11" fill="#22d3ee">` +
+    `substrate v${esc(String(viz.substrateVersion))} · ` +
+    `${esc(String(viz.batch))} phase seeds raced</text>`;
+
+  // ---- region geometry ----
+  const headerH = 52;
+  const leftX = 14, leftY = headerH;
+  const leftW = 560, leftH = H - headerH - 14;
+  const rightX = leftX + leftW + 14;
+  const rightW = W - rightX - 14;
+  const wheelsY = headerH;
+  const wheelsH = 300;
+  const chartY = wheelsY + wheelsH + 16;
+  const chartH = H - chartY - 14;
+
+  // ================= (a) LEFT: decoded layout / coupling graph =================
+  s += `<rect x="${leftX}" y="${leftY}" width="${leftW}" height="${leftH}" ` +
+    `fill="#0a201a" stroke="#15553d" stroke-width="1" rx="3"/>`;
+  s += `<text x="${leftX + 8}" y="${leftY + 16}" font-size="11" fill="#9aa0aa">` +
+    `decoded layout · coupling graph</text>`;
+
+  if (nodes.length > 0) {
+    // bounds of decoded node coordinates (mm)
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const n of nodes) {
+      minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x);
+      minY = Math.min(minY, n.y); maxY = Math.max(maxY, n.y);
+    }
+    if (!isFinite(minX)) { minX = 0; minY = 0; maxX = 1; maxY = 1; }
+    if (maxX === minX) { maxX = minX + 1; }
+    if (maxY === minY) { maxY = minY + 1; }
+
+    // fit-to-region transform (uniform scale, centered, with inner padding)
+    const pad = 26;
+    const innerW = leftW - pad * 2, innerH = leftH - pad * 2 - 8;
+    const sc = Math.min(innerW / (maxX - minX), innerH / (maxY - minY));
+    const offX = leftX + pad + (innerW - (maxX - minX) * sc) / 2;
+    const offY = leftY + pad + 8 + (innerH - (maxY - minY) * sc) / 2;
+    const px = (x: number) => offX + (x - minX) * sc;
+    const py = (y: number) => offY + (y - minY) * sc;
+
+    // sample edges if there are too many (keep the SVG light)
+    const MAX_EDGES = 400;
+    const total = edges.length;
+    let drawList = edges;
+    if (total > MAX_EDGES) {
+      drawList = [];
+      const stride = total / MAX_EDGES;
+      for (let f = 0; f < total; f += stride) drawList.push(edges[Math.floor(f)]);
+    }
+
+    // edges: attractive cyan (opacity ~ |k|), repulsive thin orange dashed
+    let attract = "", repel = "";
+    for (const e of drawList) {
+      const a = nodes[e.i], b = nodes[e.j];
+      if (!a || !b) continue;
+      const x1 = fmt(px(a.x)), y1 = fmt(py(a.y)), x2 = fmt(px(b.x)), y2 = fmt(py(b.y));
+      const isRepel = e.k < 0 || e.kind === "repel" || e.kind === "noisy_sensitive";
+      if (isRepel) {
+        repel += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ` +
+          `stroke="#ff7a18" stroke-width="0.7" stroke-dasharray="3 3" opacity="0.35"/>`;
+      } else {
+        const op = Math.min(0.8, 0.12 + Math.abs(e.k) * 0.6);
+        attract += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ` +
+          `stroke="#22d3ee" stroke-width="1" opacity="${fmt(op)}"/>`;
+      }
+    }
+    s += `<g>${repel}</g><g>${attract}</g>`;
+
+    // nodes: small circles colored by role + ref label
+    let dots = "";
+    for (const n of nodes) {
+      const col = roleColorStr(n.role);
+      const cx = fmt(px(n.x)), cy = fmt(py(n.y));
+      dots += `<circle cx="${cx}" cy="${cy}" r="3.2" fill="${col}" ` +
+        `stroke="#0b1020" stroke-width="0.6"/>`;
+      dots += `<text x="${cx}" y="${fmt(py(n.y) - 5)}" font-size="7" fill="#c8ccd4" ` +
+        `text-anchor="middle">${esc(n.ref)}</text>`;
+    }
+    s += dots;
+
+    // "showing N/M couplings" note
+    s += `<text x="${leftX + 8}" y="${leftY + leftH - 8}" font-size="9" fill="#7a8090">` +
+      `showing ${esc(String(drawList.length))}/${esc(String(total))} couplings</text>`;
+  } else {
+    s += `<text x="${leftX + leftW / 2}" y="${leftY + leftH / 2}" font-size="12" ` +
+      `fill="#7a8090" text-anchor="middle">no nodes</text>`;
+  }
+
+  // ================= (b) RIGHT-TOP: phase wheels =================
+  s += `<rect x="${rightX}" y="${wheelsY}" width="${rightW}" height="${wheelsH}" ` +
+    `fill="#0a1428" stroke="#1e2434" stroke-width="1" rx="3"/>`;
+  s += `<text x="${rightX + 8}" y="${wheelsY + 16}" font-size="11" fill="#9aa0aa">` +
+    `phase wheels (Kuramoto sync)</text>`;
+
+  // draw one unit-circle of phases; `pick` selects θx or θy from each node
+  const drawWheel = (
+    cx: number, cy: number, r: number, label: string,
+    pick: (n: { thetaX: number; thetaY: number }) => number,
+  ): string => {
+    let out = `<circle cx="${fmt(cx)}" cy="${fmt(cy)}" r="${fmt(r)}" fill="none" ` +
+      `stroke="#2a3040" stroke-width="1"/>`;
+    // cross-hairs
+    out += `<line x1="${fmt(cx - r)}" y1="${fmt(cy)}" x2="${fmt(cx + r)}" y2="${fmt(cy)}" ` +
+      `stroke="#1e2434" stroke-width="0.6"/>`;
+    out += `<line x1="${fmt(cx)}" y1="${fmt(cy - r)}" x2="${fmt(cx)}" y2="${fmt(cy + r)}" ` +
+      `stroke="#1e2434" stroke-width="0.6"/>`;
+    for (const n of nodes) {
+      const th = pick(n);
+      if (!isFinite(th)) continue;
+      const dx = cx + Math.cos(th) * r;
+      const dy = cy + Math.sin(th) * r;
+      out += `<circle cx="${fmt(dx)}" cy="${fmt(dy)}" r="3" fill="${roleColorStr(n.role)}" ` +
+        `opacity="0.9"/>`;
+    }
+    out += `<text x="${fmt(cx)}" y="${fmt(cy + r + 16)}" font-size="12" fill="#e6e9f0" ` +
+      `text-anchor="middle">${esc(label)}</text>`;
+    return out;
+  };
+
+  {
+    const wr = Math.min(70, (rightW - 60) / 4);
+    const cyW = wheelsY + wheelsH / 2;
+    const c1x = rightX + rightW * 0.28;
+    const c2x = rightX + rightW * 0.72;
+    s += drawWheel(c1x, cyW, wr, "θx", (n) => n.thetaX);
+    s += drawWheel(c2x, cyW, wr, "θy", (n) => n.thetaY);
+  }
+
+  // ================= (c) RIGHT-BOTTOM: order parameter R(t) =================
+  s += `<rect x="${rightX}" y="${chartY}" width="${rightW}" height="${chartH}" ` +
+    `fill="#0a1428" stroke="#1e2434" stroke-width="1" rx="3"/>`;
+  s += `<text x="${rightX + 8}" y="${chartY + 16}" font-size="11" fill="#e6e9f0" ` +
+    `font-weight="bold">global sync R(t)</text>`;
+
+  {
+    const cmL = rightX + 26, cmR = rightX + rightW - 12;
+    const cmT = chartY + 24, cmB = chartY + chartH - 16;
+    const plotW = cmR - cmL, plotH = cmB - cmT;
+    const order = viz.order || [];
+    const orderX = viz.orderX || [];
+    const steps = Math.max(viz.steps || 0, order.length, orderX.length, 1);
+    const xOf = (i: number) => cmL + (steps <= 1 ? 0 : (i / (steps - 1)) * plotW);
+    const yOf = (val: number) => cmB - Math.min(1, Math.max(0, val)) * plotH; // 0..1
+
+    // axis: R = 0 and R = 1 marked
+    s += `<line x1="${fmt(cmL)}" y1="${fmt(cmB)}" x2="${fmt(cmR)}" y2="${fmt(cmB)}" ` +
+      `stroke="#3a4050" stroke-width="1"/>`;
+    s += `<line x1="${fmt(cmL)}" y1="${fmt(cmT)}" x2="${fmt(cmL)}" y2="${fmt(cmB)}" ` +
+      `stroke="#3a4050" stroke-width="1"/>`;
+    s += `<line x1="${fmt(cmL)}" y1="${fmt(yOf(1))}" x2="${fmt(cmR)}" y2="${fmt(yOf(1))}" ` +
+      `stroke="#1e2434" stroke-width="1" stroke-dasharray="3 3"/>`;
+    s += `<text x="${fmt(cmL - 5)}" y="${fmt(yOf(1) + 3)}" font-size="9" fill="#7a8090" ` +
+      `text-anchor="end">1</text>`;
+    s += `<text x="${fmt(cmL - 5)}" y="${fmt(yOf(0) + 3)}" font-size="9" fill="#7a8090" ` +
+      `text-anchor="end">0</text>`;
+
+    // orderX in a fainter line
+    if (orderX.length > 0) {
+      let p = "";
+      orderX.forEach((val, i) => {
+        p += (i === 0 ? "M" : "L") + `${fmt(xOf(i))} ${fmt(yOf(val))} `;
+      });
+      s += `<path d="${p.trim()}" fill="none" stroke="#5a6a8a" stroke-width="1.2" opacity="0.6"/>`;
+    }
+    // global order R(t) bright cyan
+    if (order.length > 0) {
+      let p = "";
+      order.forEach((val, i) => {
+        p += (i === 0 ? "M" : "L") + `${fmt(xOf(i))} ${fmt(yOf(val))} `;
+      });
+      s += `<path d="${p.trim()}" fill="none" stroke="#22d3ee" stroke-width="2"/>`;
+      const lastR = order[order.length - 1];
+      s += `<text x="${fmt(cmR)}" y="${fmt(cmT + 10)}" font-size="10" fill="#22d3ee" ` +
+        `text-anchor="end">R=${esc(fmt(lastR))}</text>`;
+    } else {
+      s += `<text x="${fmt(cmL + plotW / 2)}" y="${fmt(cmT + plotH / 2)}" font-size="11" ` +
+        `fill="#7a8090" text-anchor="middle">no sync trace</text>`;
+    }
+  }
+
+  s += `</svg>`;
+  return s;
+}
+
+// ---------- 5) progressive damped-wave EMI field ----------
+
+/** Map a normalized value 0..1 to a blue->cyan->yellow->red color. */
+function emiColor(t: number): string {
+  const x = Math.min(1, Math.max(0, t));
+  // four-stop ramp: blue(0) -> cyan(.33) -> yellow(.66) -> red(1)
+  const stops: Array<[number, number, number, number]> = [
+    [0.0, 0x1e, 0x3a, 0xff], // blue
+    [0.33, 0x22, 0xd3, 0xee], // cyan
+    [0.66, 0xff, 0xe0, 0x3a], // yellow
+    [1.0, 0xff, 0x2a, 0x2a], // red
+  ];
+  let lo = stops[0], hi = stops[stops.length - 1];
+  for (let i = 0; i < stops.length - 1; i++) {
+    if (x >= stops[i][0] && x <= stops[i + 1][0]) { lo = stops[i]; hi = stops[i + 1]; break; }
+  }
+  const span = hi[0] - lo[0] || 1;
+  const f = (x - lo[0]) / span;
+  const r = Math.round(lo[1] + (hi[1] - lo[1]) * f);
+  const g = Math.round(lo[2] + (hi[2] - lo[2]) * f);
+  const b = Math.round(lo[3] + (hi[3] - lo[3]) * f);
+  const hx = (n: number) => n.toString(16).padStart(2, "0");
+  return `#${hx(r)}${hx(g)}${hx(b)}`;
+}
+
+/**
+ * Render the board with the progressive damped-wave EMI voxel field overlaid as
+ * a heatmap. Each grid cell of `emi.field` covers board-mm
+ * [cx*cellMm,(cx+1)*cellMm] x [cy*cellMm,(cy+1)*cellMm]; cells are filled with a
+ * blue->cyan->yellow->red colormap and opacity proportional to value. Faint
+ * component courtyards are drawn over the field so hot regions can be attributed
+ * to parts. Guarded against an empty field.
+ */
+export function renderEmiFieldSVG(design: Design, layout: Layout, emi: EmiReport): string {
+  const v = viewFor(design.board.width, design.board.height);
+
+  let s = svgOpen(v);
+  s += `<rect x="${-v.margin}" y="${-v.margin}" width="${fmt(v.W + v.margin * 2)}" ` +
+    `height="${fmt(v.H + v.margin * 2)}" fill="#0b1020"/>`;
+  s += boardSubstrate(v, true);
+  s += mountingHolesSVG(design);
+
+  // ---- EMI field heatmap ----
+  const field = emi.field;
+  if (field && field.data && field.data.length > 0 && field.w > 0 && field.h > 0) {
+    const cm = field.cellMm;
+    let cells = "";
+    for (let cy = 0; cy < field.h; cy++) {
+      for (let cx = 0; cx < field.w; cx++) {
+        const val = field.data[cy * field.w + cx];
+        if (!isFinite(val) || val < 0.04) continue; // skip near-zero cells (size)
+        const op = Math.min(0.9, 0.1 + val * 0.85);
+        cells += `<rect x="${fmt(cx * cm)}" y="${fmt(cy * cm)}" ` +
+          `width="${fmt(cm)}" height="${fmt(cm)}" fill="${emiColor(val)}" ` +
+          `opacity="${fmt(op)}"/>`;
+      }
+    }
+    s += `<g>${cells}</g>`;
+  } else {
+    s += `<text x="${fmt(v.W / 2)}" y="${fmt(v.H / 2)}" font-size="2" fill="#7a8090" ` +
+      `text-anchor="middle" dominant-baseline="central">no EMI field</text>`;
+  }
+
+  // ---- faint courtyards over the field for attribution ----
+  let ctx = "";
+  for (const comp of design.components) {
+    const pl = layout.placements[comp.ref];
+    if (!pl) continue;
+    const cw = courtyardWorld(design, pl);
+    ctx += boxRect(cw, `fill="none" stroke="#aab0c0" stroke-width="0.08"`);
+    ctx += `<text x="${fmt(pl.x)}" y="${fmt(pl.y)}" font-size="0.8" fill="#c8ccd4" ` +
+      `text-anchor="middle" dominant-baseline="central">${esc(comp.ref)}</text>`;
+  }
+  s += `<g opacity="0.7">${ctx}</g>`;
+
+  // ---- title ----
+  s += `<text x="0.5" y="${fmt(-v.margin + 1.6)}" font-size="1.6" fill="#e6e9f0" ` +
+    `font-weight="bold">progressive damped-wave EMI field (physics-inspired validation)</text>`;
+
+  // ---- info / legend box (board-mm space, top-right) ----
+  const levels = emi.levels || [];
+  const boxW = Math.min(v.W - 1, 46);
+  const lineH = 1.5;
+  const rowsN = levels.length + 4; // model, header, levels..., verdict line(s)
+  const boxX = v.W - boxW - 0.5;
+  let by = 1.5;
+  let info = "";
+  info += `<rect x="${fmt(boxX)}" y="${fmt(by - 1.2)}" width="${fmt(boxW)}" ` +
+    `height="${fmt(rowsN * lineH + 2)}" fill="#0b1020" opacity="0.82" ` +
+    `stroke="#2a3040" stroke-width="0.1"/>`;
+  info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="1.1" fill="#e6e9f0" ` +
+    `font-weight="bold">${esc(emi.model)}</text>`;
+  by += lineH;
+  info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="0.9" fill="#9aa0aa">` +
+    `cellMm   risk    peak</text>`;
+  by += lineH;
+  for (const lv of levels) {
+    info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="0.9" fill="#c8ccd4">` +
+      `${esc(fmt(lv.cellMm))}     ${esc(fmt(lv.risk))}    ${esc(fmt(lv.peak))}</text>`;
+    by += lineH;
+  }
+  const vcol = emi.converged ? "#22d3ee" : "#ff7a18";
+  info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="0.9" fill="${vcol}">` +
+    `${emi.converged ? "converged" : "not converged"} (Δ ${esc(fmt(emi.convergenceDeltaPct))}%)</text>`;
+  by += lineH;
+  info += `<text x="${fmt(boxX + 0.6)}" y="${fmt(by)}" font-size="0.9" fill="#ff5a5a">` +
+    `hottest victim: ${esc(emi.sensitiveProbeMax)}</text>`;
+  s += info;
 
   s += `</svg>`;
   return s;

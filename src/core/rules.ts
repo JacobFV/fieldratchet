@@ -2,10 +2,11 @@
 // and gate them by whether they actually improve the score (the ratchet).
 
 import { DEFAULT_WEIGHTS } from "./score";
+import { defaultSubstrate } from "./osc";
 import { Design, Hotspot, Role, Rule, Ruleset } from "./types";
 
 export function defaultRuleset(): Ruleset {
-  return { rules: [], weights: { ...DEFAULT_WEIGHTS }, version: 1 };
+  return { rules: [], weights: { ...DEFAULT_WEIGHTS }, version: 1, substrate: defaultSubstrate() };
 }
 
 export function cloneRuleset(rs: Ruleset): Ruleset {
@@ -13,6 +14,7 @@ export function cloneRuleset(rs: Ruleset): Ruleset {
     rules: rs.rules.map((r) => ({ ...r, params: { ...r.params }, weightDeltas: r.weightDeltas ? { ...r.weightDeltas } : undefined })),
     weights: { ...rs.weights },
     version: rs.version,
+    substrate: rs.substrate ? JSON.parse(JSON.stringify(rs.substrate)) : undefined,
   };
 }
 

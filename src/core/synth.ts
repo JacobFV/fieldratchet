@@ -11,9 +11,14 @@ import {
   cloneRuleset, defaultRuleset, promoteRule, synthesizeFromFeedback,
   synthesizeFromHotspots, hasSimilarRule,
 } from "./rules";
+import { oscillatorPlace, defaultSubstrate, mutateSubstrate } from "./osc";
+import { validateEmiProgressive } from "./emi";
+import { OscViz, OscSubstrate, EmiReport } from "./oscTypes";
 import {
   BoardSpec, Design, ImproveResult, IterationRecord, Layout, Rule, Ruleset, Score,
 } from "./types";
+
+export type Optimizer = "oscillator" | "anneal";
 
 export const DEFAULT_BOARD: Omit<BoardSpec, "name"> = {
   width: 50, height: 40, layers: 2, mountingHoles: [],
@@ -50,20 +55,49 @@ export function designFromSchematic(schText: string, board?: Partial<BoardSpec>)
   return buildDesign(raw, spec);
 }
 
-// One synthesis pass: seed -> anneal -> route -> score.
-export interface SynthOpts { annealIters?: number; startFrom?: Layout; }
-export function synthOnce(design: Design, ruleset: Ruleset, rng: RNG, opts: SynthOpts = {}): { layout: Layout; score: Score } {
-  let seed = opts.startFrom
+// One synthesis pass -> route -> score against the canonical yardstick.
+export interface SynthOpts {
+  optimizer?: Optimizer;
+  annealIters?: number;
+  startFrom?: Layout;
+  batch?: number;       // oscillator: how many initial-phase seeds to race
+  seed?: number;
+  polish?: number;      // oscillator: short local refine steps to legalize (0 = none)
+}
+export interface SynthResult { layout: Layout; score: Score; viz?: OscViz; }
+
+export function synthOnce(design: Design, ruleset: Ruleset, rng: RNG, opts: SynthOpts = {}): SynthResult {
+  const optimizer: Optimizer = opts.optimizer ?? (ruleset.substrate ? "oscillator" : "anneal");
+
+  if (optimizer === "oscillator") {
+    const sub: OscSubstrate = ruleset.substrate ?? defaultSubstrate();
+    const batch = opts.batch ?? 24;
+    const { layouts, vizes } = oscillatorPlace(design, ruleset, sub, { batch, seed: opts.seed ?? 1 });
+    // route + score every candidate; keep the synchronized layout with lowest risk
+    let best: SynthResult | null = null;
+    let bestIdx = 0;
+    layouts.forEach((layout, i) => {
+      // optional short local legalization refine (oscillators propose macro-layout)
+      const refined = opts.polish && opts.polish > 0
+        ? anneal(design, ruleset, new RNG((opts.seed ?? 1) + i + 11), layout, { iterations: opts.polish, startTemp: 0.25, endTemp: 0.01 })
+        : layout;
+      routeCritical(design, refined, new RNG((opts.seed ?? 1) + i + 31));
+      const score = scoreLayout(design, refined, DEFAULT_WEIGHTS);
+      if (!best || score.total < best.score.total) { best = { layout: refined, score }; bestIdx = i; }
+    });
+    const r = best!;
+    r.viz = vizes[bestIdx];
+    return r;
+  }
+
+  // baseline annealing optimizer
+  const seed = opts.startFrom
     ? { placements: JSON.parse(JSON.stringify(opts.startFrom.placements)), routes: [], vias: [], keepouts: [] } as Layout
     : seedPlacement(design, ruleset, rng);
   const placed = anneal(design, ruleset, rng, seed, {
-    iterations: opts.annealIters ?? 1500,
-    startTemp: 1.0, endTemp: 0.02,
+    iterations: opts.annealIters ?? 1500, startTemp: 1.0, endTemp: 0.02,
   });
   routeCritical(design, placed, rng);
-  // The ruleset's weights only *guide* the annealer (above). Success is always
-  // measured against a fixed canonical yardstick so scores stay comparable
-  // across rulesets — this is what makes the ratchet and rule transfer valid.
   const score = scoreLayout(design, placed, DEFAULT_WEIGHTS);
   return { layout: placed, score };
 }
@@ -73,49 +107,81 @@ export interface ImproveOpts {
   seed?: number;
   ruleset?: Ruleset;
   feedback?: string;
-  onIteration?: (rec: IterationRecord, best: { layout: Layout; score: Score }) => void;
+  optimizer?: Optimizer;        // default "oscillator"
+  batch?: number;               // oscillator batch size
+  polish?: number;              // oscillator legalization refine steps
+  emiValidate?: boolean;        // run the EMI validation pass + gate substrate on it
+  onIteration?: (rec: IterationRecord, best: BestState) => void;
 }
+export interface BestState { layout: Layout; score: Score; viz?: OscViz; emi?: EmiReport; }
 
-// The recursively self-improving loop. Best score is monotonically non-increasing
-// (ratchet): a synthesized rule is only kept if it improves the global best.
+// The recursively self-improving loop. The optimizer is the coupled-oscillator
+// SUBSTRATE; each iteration it (a) explores with fresh phase seeds, (b) mutates
+// its own substrate and promotes the mutation only if the canonical score
+// improves AND the independent EMI field check does not regress, and (c) also
+// synthesizes symbolic layout rules from hotspots under the same gate.
+// Best score is therefore monotonically non-increasing (a ratchet).
 export function improve(design: Design, opts: ImproveOpts = {}): ImproveResult {
   const iterations = opts.iterations ?? 8;
   const baseSeed = opts.seed ?? 1337;
-  let ruleset = opts.ruleset ? cloneRuleset(opts.ruleset) : defaultRuleset();
+  const optimizer: Optimizer = opts.optimizer ?? "oscillator";
+  const batch = opts.batch ?? (optimizer === "oscillator" ? 16 : 1);
+  const emiOn = opts.emiValidate ?? false;
+  let ruleset = opts.ruleset ? cloneRuleset(ruleset0(opts)) : defaultRuleset();
+  if (optimizer === "oscillator" && !ruleset.substrate) ruleset.substrate = defaultSubstrate();
+  if (optimizer === "anneal") ruleset.substrate = undefined;
 
-  // Seed the learner with any human feedback up front.
   if (opts.feedback) {
     for (const r of synthesizeFromFeedback(opts.feedback, design, 0)) {
       if (!hasSimilarRule(ruleset, r)) ruleset = promoteRule(ruleset, r);
     }
   }
 
+  const synthOpts = (seed: number, extraEffort: number): SynthOpts => ({
+    optimizer, batch, seed, polish: opts.polish ?? (optimizer === "oscillator" ? 120 : 0),
+    annealIters: 600 + extraEffort,
+  });
+  const emiRisk = (e?: EmiReport) => e && e.levels.length ? e.levels[e.levels.length - 1].risk : 0;
+
   const history: IterationRecord[] = [];
-  let best: { layout: Layout; score: Score } | null = null;
+  let best: BestState | null = null;
 
   for (let iter = 0; iter < iterations; iter++) {
-    const rng = new RNG(baseSeed + iter * 101);
-    const effort = 600 + iter * 350; // search harder over time
-    const trial = synthOnce(design, ruleset, rng, {
-      annealIters: effort,
-      startFrom: best && iter > 0 && rng.next() < 0.7 ? best.layout : undefined,
-    });
-
     const promoted: string[] = [];
-    if (!best || trial.score.total < best.score.total) best = trial;
 
-    // Learn: propose rules from this layout's hotspots, keep only improving ones.
-    const candidates = synthesizeFromHotspots(trial.score.hotspots, design, iter);
+    // (a) explore the current substrate with fresh phase seeds
+    const trial = synthOnce(design, ruleset, new RNG(baseSeed + iter * 101), synthOpts(baseSeed + iter * 977, iter * 350));
+    if (!best || trial.score.total < best.score.total) {
+      best = { ...trial };
+      if (emiOn) best.emi = validateEmiProgressive(design, best.layout);
+    }
+
+    // (b) SELF-IMPROVE the optimizer: mutate the oscillator substrate, gate it.
+    if (optimizer === "oscillator" && ruleset.substrate) {
+      const cand = mutateSubstrate(ruleset.substrate as OscSubstrate, new RNG(baseSeed + iter * 101 + 17));
+      const trialRs = cloneRuleset(ruleset); trialRs.substrate = cand;
+      const test = synthOnce(design, trialRs, new RNG(baseSeed + iter * 101 + 41), synthOpts(baseSeed + iter * 631 + 5, iter * 350));
+      if (test.score.total < best.score.total - 1e-6) {
+        let ok = true;
+        if (emiOn) {
+          const emiCand = validateEmiProgressive(design, test.layout);
+          ok = emiRisk(emiCand) <= emiRisk(best.emi) * 1.08 + 1e-6; // EMI non-regression gate
+          if (ok) { ruleset = trialRs; best = { ...test, emi: emiCand }; promoted.push(`substrate v${cand.version}`); }
+        } else {
+          ruleset = trialRs; best = { ...test }; promoted.push(`substrate v${cand.version}`);
+        }
+      }
+    }
+
+    // (c) synthesize symbolic layout rules from hotspots, same promotion gate.
+    const candidates = synthesizeFromHotspots(best.score.hotspots, design, iter);
     for (const cand of candidates) {
       if (hasSimilarRule(ruleset, cand)) continue;
       const trialRules = promoteRule(ruleset, cand);
-      const rng2 = new RNG(baseSeed + iter * 101 + 53);
-      const test = synthOnce(design, trialRules, rng2, {
-        annealIters: effort, startFrom: best.layout,
-      });
-      if (test.score.total < best.score.total - 1e-6) {
+      const testR = synthOnce(design, trialRules, new RNG(baseSeed + iter * 101 + 53), synthOpts(baseSeed + iter * 733 + 9, iter * 350));
+      if (testR.score.total < best.score.total - 1e-6) {
         ruleset = trialRules;
-        best = test;
+        best = { ...testR, emi: emiOn ? validateEmiProgressive(design, testR.layout) : best.emi };
         promoted.push(cand.name);
       }
     }
@@ -131,7 +197,7 @@ export function improve(design: Design, opts: ImproveOpts = {}): ImproveResult {
       routeCompletion: round2(best.score.routeCompletion),
       rulesActive: ruleset.rules.filter((r) => r.status === "promoted").length,
       promoted,
-      note: promoted.length ? `learned: ${promoted.join(", ")}` : "refined placement",
+      note: promoted.length ? `promoted: ${promoted.join(", ")}` : "explored phase seeds",
     };
     history.push(rec);
     opts.onIteration?.(rec, best);
@@ -140,4 +206,5 @@ export function improve(design: Design, opts: ImproveOpts = {}): ImproveResult {
   return { design, best: best!, history, ruleset };
 }
 
+function ruleset0(opts: ImproveOpts): Ruleset { return opts.ruleset!; }
 function round2(n: number): number { return Math.round(n * 100) / 100; }

@@ -165,6 +165,10 @@ export interface Ruleset {
   rules: Rule[];
   weights: Record<string, number>;  // objective term weights (tuned over time)
   version: number;
+  // The coupled-oscillator optimizer substrate — the parameters the RSI loop
+  // recursively improves. Typed as `any` here to avoid a cyclic import with
+  // oscTypes; the concrete shape is OscSubstrate.
+  substrate?: any;
 }
 
 // ---------- iteration / improvement history ----------

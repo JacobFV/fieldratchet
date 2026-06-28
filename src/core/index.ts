@@ -14,3 +14,6 @@ export * from "./synth";
 export * from "./board";
 export * from "./svg";
 export * from "./schemgen";
+export * from "./oscTypes";
+export * from "./osc";
+export * from "./emi";

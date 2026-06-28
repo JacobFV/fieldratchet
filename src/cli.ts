@@ -5,7 +5,8 @@ import * as path from "path";
 import {
   designFromSchematic, improve, synthOnce, defaultRuleset, scoreLayout,
   writeBoard, renderBoardSVG, renderHeatmapSVG, renderLearningCurveSVG,
-  parseSchematic, buildDesign, RNG, Ruleset, BoardSpec, Design, ImproveResult,
+  renderOscillatorSVG, renderEmiFieldSVG, validateEmiProgressive,
+  parseSchematic, buildDesign, RNG, Ruleset, BoardSpec, Design, ImproveResult, Optimizer,
 } from "./core";
 
 function parseArgs(argv: string[]): { _: string[]; flags: Record<string, string | boolean> } {
@@ -90,22 +91,36 @@ function scoreTable(label: string, s: ReturnType<typeof scoreLayout>): string {
 
 function writeOutputs(outDir: string, name: string, design: Design, res: ImproveResult) {
   fs.mkdirSync(outDir, { recursive: true });
+  const best: any = res.best;
   const board = writeBoard(design, res.best.layout);
   fs.writeFileSync(path.join(outDir, `${name}.kicad_pcb`), board);
   fs.writeFileSync(path.join(outDir, `${name}.board.svg`), renderBoardSVG(design, res.best.layout, { title: name }));
   fs.writeFileSync(path.join(outDir, `${name}.heatmap.svg`), renderHeatmapSVG(design, res.best.layout, res.best.score));
   fs.writeFileSync(path.join(outDir, `${name}.curve.svg`), renderLearningCurveSVG(res.history));
   fs.writeFileSync(path.join(outDir, `${name}.rules.json`), JSON.stringify(res.ruleset, null, 2));
+  if (best.viz) fs.writeFileSync(path.join(outDir, `${name}.oscillator.svg`), renderOscillatorSVG(best.viz));
+  // independent EMI validation pass on the final layout
+  const emi = best.emi ?? validateEmiProgressive(design, res.best.layout);
+  fs.writeFileSync(path.join(outDir, `${name}.emi.svg`), renderEmiFieldSVG(design, res.best.layout, emi));
   const report = {
     name, components: design.components.length, nets: design.nets.length,
     iterations: res.history.length,
+    optimizer: res.ruleset.substrate ? "oscillator" : "anneal",
+    substrateVersion: res.ruleset.substrate?.version,
     initialScore: res.history[0]?.rawScore, finalScore: res.best.score.total,
     improvementPct: res.history[0] ? Math.round((1 - res.best.score.total / res.history[0].rawScore) * 100) : 0,
     score: res.best.score, history: res.history,
+    emi: { model: emi.model, converged: emi.converged, convergenceDeltaPct: emi.convergenceDeltaPct, levels: emi.levels, sensitiveProbeMax: emi.sensitiveProbeMax, verdict: emi.verdict, riskByProbe: emi.riskByProbe },
+    substrate: res.ruleset.substrate,
     learnedRules: res.ruleset.rules.filter((r) => r.status === "promoted").map((r) => r.name),
   };
   fs.writeFileSync(path.join(outDir, `${name}.report.json`), JSON.stringify(report, null, 2));
   return report;
+}
+
+function optimizerFlags(flags: Record<string, string | boolean>): { optimizer: Optimizer; emiValidate: boolean } {
+  const optimizer: Optimizer = (flags.optimizer === "anneal") ? "anneal" : "oscillator";
+  return { optimizer, emiValidate: flags.emi === true || flags.emi === "true" };
 }
 
 function printImprovement(res: ImproveResult) {
@@ -131,8 +146,11 @@ function cmdSynth(schPath: string, flags: Record<string, string | boolean>) {
     console.log(C.dim(`  loaded ${ruleset!.rules.length} learned rules from ${flags.rules}`));
   }
   const iterations = flags.iterations ? parseInt(String(flags.iterations)) : 8;
+  const { optimizer, emiValidate } = optimizerFlags(flags);
+  console.log(C.dim(`  optimizer: ${optimizer === "oscillator" ? "coupled-oscillator (Kuramoto) substrate" : "simulated annealing"}${emiValidate ? " + EMI-gated" : ""}`));
   const res = improve(design, {
-    iterations, ruleset, feedback: flags.feedback ? String(flags.feedback) : undefined,
+    iterations, ruleset, optimizer, emiValidate,
+    feedback: flags.feedback ? String(flags.feedback) : undefined,
     seed: flags.seed ? parseInt(String(flags.seed)) : 1337,
   });
   printImprovement(res);
@@ -149,7 +167,9 @@ function cmdSynth(schPath: string, flags: Record<string, string | boolean>) {
     fs.writeFileSync(String(flags.out), writeBoard(design, res.best.layout));
   }
   console.log(C.green(`\n  improved ${report.improvementPct}%  (${report.initialScore} → ${report.finalScore.toFixed(1)})`));
-  console.log(C.dim(`  outputs → ${outDir}/${name}.{kicad_pcb,board.svg,heatmap.svg,curve.svg,report.json,rules.json}`));
+  if (report.substrateVersion) console.log(C.cyan(`  oscillator substrate evolved to v${report.substrateVersion}`));
+  console.log(C.dim(`  EMI validation: ${report.emi.verdict} (${report.emi.convergenceDeltaPct.toFixed(1)}% Δ across refinement; hottest victim ${report.emi.sensitiveProbeMax || "n/a"})`));
+  console.log(C.dim(`  outputs → ${outDir}/${name}.{kicad_pcb,board.svg,heatmap.svg,oscillator.svg,emi.svg,curve.svg,report.json,rules.json}`));
   if (report.learnedRules.length) console.log(C.green(`  learned rules: ${report.learnedRules.join(", ")}`));
 }
 
@@ -167,18 +187,19 @@ function cmdDemo(flags: Record<string, string | boolean>) {
     const schPath = path.join(exDir, ex.schematic);
     const design = designFor(schPath, path.join(exDir, ex.config));
     console.log(C.bold(`\n▶ ${ex.title}  (${ex.name})`));
-    const res = improve(design, { iterations: flags.iterations ? parseInt(String(flags.iterations)) : 8 });
+    const res = improve(design, { iterations: flags.iterations ? parseInt(String(flags.iterations)) : 7, optimizer: "oscillator", emiValidate: true });
     printImprovement(res);
     const report = writeOutputs(outDir, ex.name, design, res);
-    console.log(C.green(`  ${report.initialScore} → ${report.finalScore.toFixed(1)}  (improved ${report.improvementPct}%)`));
+    console.log(C.green(`  ${report.initialScore} → ${report.finalScore.toFixed(1)}  (improved ${report.improvementPct}%)`) +
+      C.cyan(`  [oscillator substrate v${report.substrateVersion}]`));
   }
   // transfer demo: learn on buck_imu, apply to motor_driver
   console.log(C.bold("\n▶ transfer: rules learned on buck_imu applied to motor_driver"));
   const buck = designFor(path.join(exDir, "buck_imu/buck_imu.kicad_sch"), path.join(exDir, "buck_imu/fieldratchet.json"));
-  const buckRes = improve(buck, { iterations: 6, feedback: "keep the buck hot loop tight and away from the imu" });
+  const buckRes = improve(buck, { iterations: 5, feedback: "keep the buck hot loop tight and away from the imu" });
   const motor = designFor(path.join(exDir, "motor_driver/motor_driver.kicad_sch"), path.join(exDir, "motor_driver/fieldratchet.json"));
-  const cold = improve(motor, { iterations: 8, seed: 7 });
-  const warm = improve(motor, { iterations: 8, seed: 7, ruleset: buckRes.ruleset });
+  const cold = improve(motor, { iterations: 5, seed: 7 });
+  const warm = improve(motor, { iterations: 5, seed: 7, ruleset: buckRes.ruleset });
   const learned = buckRes.ruleset.rules.filter((r) => r.status === "promoted").map((r) => r.name);
   // physical EMI/thermal risk is what the learned EE rules actually target.
   const phys = (s: typeof cold.best.score) => s.switchLoopArea + s.field.coupling * 100 + s.field.thermal * 50;
@@ -211,7 +232,8 @@ function cmdBatch(target: string, flags: Record<string, string | boolean>) {
   const summary: any[] = [];
   for (const f of files) {
     const design = designFor(f);
-    const res = improve(design, { iterations: flags.iterations ? parseInt(String(flags.iterations)) : 8 });
+    const { optimizer, emiValidate } = optimizerFlags(flags);
+    const res = improve(design, { iterations: flags.iterations ? parseInt(String(flags.iterations)) : 8, optimizer, emiValidate });
     const report = writeOutputs(outRoot, design.name, design, res);
     summary.push({ name: design.name, initial: report.initialScore, final: report.finalScore, improved: report.improvementPct });
     console.log(`  ${design.name.padEnd(18)} ${String(report.initialScore).padStart(7)} → ${C.cyan(report.finalScore.toFixed(1).padStart(7))}  (${C.green(report.improvementPct + "%")})`);
@@ -233,6 +255,30 @@ function cmdLearn(schPath: string, flags: Record<string, string | boolean>) {
   for (const r of res.ruleset.rules) console.log(`    ${C.cyan(r.name)}  ${C.dim(r.origin)}`);
 }
 
+function cmdBench(flags: Record<string, string | boolean>) {
+  const exDir = path.join(__dirname, "..", "examples");
+  const index = JSON.parse(fs.readFileSync(path.join(exDir, "index.json"), "utf8"));
+  const iters = flags.iterations ? parseInt(String(flags.iterations)) : 8;
+  console.log(C.bold("\n=== fieldratchet bench: coupled-oscillator substrate vs simulated annealing ===\n"));
+  console.log(C.bold("  board              anneal     oscillator   Δ      substrate"));
+  for (const ex of index) {
+    const design = designFor(path.join(exDir, ex.schematic), path.join(exDir, ex.config));
+    const t0 = Date.now();
+    const ann = improve(design, { iterations: iters, optimizer: "anneal" });
+    const t1 = Date.now();
+    const osc = improve(design, { iterations: iters, optimizer: "oscillator" });
+    const t2 = Date.now();
+    const a = ann.best.score.total, o = osc.best.score.total;
+    const delta = Math.round((1 - o / a) * 100);
+    console.log(
+      `  ${ex.name.padEnd(18)} ${a.toFixed(1).padStart(7)}    ${C.cyan(o.toFixed(1).padStart(7))}   ` +
+      `${(delta >= 0 ? C.green : C.red)((delta >= 0 ? "-" : "+") + Math.abs(delta) + "%").padStart(5)}   v${osc.ruleset.substrate?.version}  ` +
+      C.dim(`(${t1 - t0}ms / ${t2 - t1}ms)`),
+    );
+  }
+  console.log(C.dim("\n  lower score = better. the oscillator substrate compiles netlist adjacency into\n  synchronizing couplings; the synchronized phase field decodes to a placement."));
+}
+
 function help() {
   console.log(`
 ${C.bold("fieldratchet")} — a self-improving PCB layout compiler (schematic → board)
@@ -244,8 +290,13 @@ ${C.bold("Usage:")}
   fieldratchet learn   <board.kicad_sch> --feedback "keep buck away from imu" [--out rules.json]
   fieldratchet batch   <dir|file>        [--iterations N] [--out build/]
   fieldratchet demo                       [--iterations N]
+  fieldratchet bench                      [--iterations N]   # oscillator vs annealing
 
-${C.dim("Outputs per board: .kicad_pcb, .board.svg, .heatmap.svg, .curve.svg, .report.json, .rules.json")}
+${C.bold("Optimizer flags (synth/batch):")}
+  --optimizer oscillator|anneal   default: oscillator (coupled-oscillator Kuramoto substrate)
+  --emi                           run the progressive voxel damped-wave EMI validation + gate on it
+
+${C.dim("Outputs per board: .kicad_pcb, .board.svg, .heatmap.svg, .oscillator.svg, .emi.svg, .curve.svg, .report.json, .rules.json")}
 `);
 }
 
@@ -259,6 +310,7 @@ function main() {
       case "learn": cmdLearn(_[1], flags); break;
       case "batch": cmdBatch(_[1], flags); break;
       case "demo": cmdDemo(flags); break;
+      case "bench": cmdBench(flags); break;
       case undefined: case "help": case "--help": help(); break;
       default: console.log(C.red(`unknown command: ${cmd}`)); help(); process.exit(1);
     }
