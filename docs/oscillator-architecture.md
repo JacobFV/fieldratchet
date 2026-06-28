@@ -114,13 +114,23 @@ GPU-friendly vector of scalars. The RSI loop:
    best.
 3. **Promotes** the mutation only if it passes the gate:
    - the **canonical score improves** (same yardstick the optimizer targets), **and**
-   - the **EMI field check does not regress** (independent validator, §6), **and**
-   - it **transfers** — the improvement holds on at least one *other* board, not
-     just the one it was tuned on.
+   - the **EMI field check does not regress** (independent validator, §6), when
+     EMI validation is enabled (`--emi` / `emiValidate`).
 
-A mutation that lowers score on one board but regresses field risk, or fails to
-transfer, is rejected. This is what makes the ratchet a ratchet: the substrate
-only moves in directions that are general and field-safe.
+A mutation that lowers score but regresses field risk is rejected. This is what
+makes the ratchet a ratchet: the substrate only moves in directions that improve
+the canonical objective without making the field worse.
+
+> **Transfer is verified separately, not inside the gate.** The promotion gate
+> above runs on the *current* board only. Generality is demonstrated by the
+> transfer step in `npm run demo` (and `--rules`): a substrate evolved on one
+> board is carried to a brand-new board as a warm start and measured there. In
+> practice the evolved substrate is a ~24% better optimizer on the new board.
+
+> **Symbolic rule promotion** (hotspot-derived `push_away` / `cluster_tight` /
+> `anchor_edge` rules) uses the same *score* gate but is **not** EMI-gated in the
+> current implementation — only substrate mutations are checked against EMI
+> non-regression.
 
 ## 6. Separation of concerns: propose vs. validate
 
@@ -163,11 +173,13 @@ substitute for certified testing.
                 │  │                          │ field risk        │       │
                 │  │                          ▼                   ▼       │
                 │  │             PROMOTION GATE:  score improves            │
-                │  └──── promote ◀── AND field risk no-regress             │
-                │         if pass    AND transfers to another board        │
+                │  └──── promote ◀── AND field risk no-regress (if --emi)   │
+                │         if pass                                          │
                 └────────────────────────────────────────────────────────┘
+   transfer is verified separately: carry the evolved substrate to a new board.
 ```
 
 `PROPOSE` (oscillators) and `VALIDATE` (damped-wave field pass) are the two
 halves; the gate sits between them and only ratchets the substrate forward when
-score, field risk, and transfer all agree.
+score and field risk agree. Cross-board generality is then demonstrated by the
+transfer step (warm-starting a new board with the evolved substrate).

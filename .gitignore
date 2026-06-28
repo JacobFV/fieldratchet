@@ -1,6 +1,10 @@
 node_modules/
 dist/
 out/
+build/
 *.log
 .DS_Store
-build-output/
+
+# scratch
+_*.js
+/tmp-*

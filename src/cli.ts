@@ -233,7 +233,11 @@ function cmdBatch(target: string, flags: Record<string, string | boolean>) {
   for (const f of files) {
     const design = designFor(f);
     const { optimizer, emiValidate } = optimizerFlags(flags);
-    const res = improve(design, { iterations: flags.iterations ? parseInt(String(flags.iterations)) : 8, optimizer, emiValidate });
+    const res = improve(design, {
+      iterations: flags.iterations ? parseInt(String(flags.iterations)) : 8,
+      seed: flags.seed ? parseInt(String(flags.seed)) : 1337,
+      optimizer, emiValidate,
+    });
     const report = writeOutputs(outRoot, design.name, design, res);
     summary.push({ name: design.name, initial: report.initialScore, final: report.finalScore, improved: report.improvementPct });
     console.log(`  ${design.name.padEnd(18)} ${String(report.initialScore).padStart(7)} → ${C.cyan(report.finalScore.toFixed(1).padStart(7))}  (${C.green(report.improvementPct + "%")})`);
@@ -285,16 +289,23 @@ ${C.bold("fieldratchet")} — a self-improving PCB layout compiler (schematic �
 
 ${C.bold("Usage:")}
   fieldratchet inspect <board.kicad_sch>
-  fieldratchet synth   <board.kicad_sch> [--out out.kicad_pcb] [--iterations N]
+  fieldratchet synth   <board.kicad_sch> [--optimizer oscillator|anneal] [--emi]
+                                          [--out out.kicad_pcb] [--iterations N] [--seed N]
                                           [--rules rules.json] [--feedback "..."] [--config cfg.json]
   fieldratchet learn   <board.kicad_sch> --feedback "keep buck away from imu" [--out rules.json]
-  fieldratchet batch   <dir|file>        [--iterations N] [--out build/]
+  fieldratchet batch   <dir|file>        [--optimizer oscillator|anneal] [--emi]
+                                          [--iterations N] [--seed N] [--out build/]
   fieldratchet demo                       [--iterations N]
   fieldratchet bench                      [--iterations N]   # oscillator vs annealing
 
-${C.bold("Optimizer flags (synth/batch):")}
+${C.bold("Flags:")}
   --optimizer oscillator|anneal   default: oscillator (coupled-oscillator Kuramoto substrate)
   --emi                           run the progressive voxel damped-wave EMI validation + gate on it
+  --iterations N                  self-improvement iterations (default 8)
+  --seed N                        deterministic RNG seed (default 1337)
+  --rules f.json                  load/reuse a learned ruleset + evolved substrate (transfer)
+  --feedback "..."                natural-language EE guidance compiled into layout rules
+  --config f.json                 board outline / diff-pairs config (else <sch-dir>/fieldratchet.json)
 
 ${C.dim("Outputs per board: .kicad_pcb, .board.svg, .heatmap.svg, .oscillator.svg, .emi.svg, .curve.svg, .report.json, .rules.json")}
 `);
