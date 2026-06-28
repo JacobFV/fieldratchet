@@ -1,7 +1,7 @@
 {
   "rules": [
     {
-      "id": "weight_1",
+      "id": "weight_20",
       "name": "tighten_decoupling",
       "kind": "weight",
       "trigger": {},
@@ -14,7 +14,7 @@
       "createdIter": 0
     },
     {
-      "id": "push_away_7",
+      "id": "push_away_26",
       "name": "noisy_away_from_sensitive",
       "kind": "push_away",
       "trigger": {

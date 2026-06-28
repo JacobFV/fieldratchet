@@ -1,0 +1,59 @@
+{
+  "rules": [
+    {
+      "id": "weight_1",
+      "name": "tighten_decoupling",
+      "kind": "weight",
+      "trigger": {},
+      "params": {},
+      "weightDeltas": {
+        "decap": 0.8
+      },
+      "status": "promoted",
+      "origin": "auto:decap_far",
+      "createdIter": 0
+    }
+  ],
+  "weights": {
+    "ratsnest": 1,
+    "crossings": 2,
+    "courtyard": 8,
+    "offboard": 12,
+    "decap": 10.8,
+    "switchLoop": 9,
+    "noisySensitive": 7,
+    "usbPair": 5,
+    "antenna": 8,
+    "highCurrent": 5,
+    "thermal": 3,
+    "returnPath": 4,
+    "drc": 20
+  },
+  "version": 2,
+  "substrate": {
+    "version": 2,
+    "attractScale": 1,
+    "clusterAttract": 0.9,
+    "repelScale": 0.45,
+    "repelRadius": 12,
+    "noisySensitiveRepel": 0.8,
+    "driveScale": 1,
+    "inertia": 0.6,
+    "damping": 0.85,
+    "dt": 0.08,
+    "steps": 90,
+    "readout": {
+      "ax": 1.9518863161373885,
+      "bx": 0.7,
+      "ay": 1.701734470920637,
+      "by": 0.7
+    },
+    "condition": {
+      "antennaEdge": 1,
+      "buckTight": 1,
+      "noisyAway": 0.9589298482984304,
+      "decapNear": 1,
+      "usbBalance": 1
+    }
+  }
+}

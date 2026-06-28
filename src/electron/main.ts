@@ -5,7 +5,8 @@ import * as path from "path";
 import {
   designFromSchematic, improve, scoreLayout, DEFAULT_WEIGHTS,
   writeBoard, renderBoardSVG, renderHeatmapSVG, renderLearningCurveSVG,
-  Design, Layout, Ruleset, IterationRecord, Score,
+  renderOscillatorSVG, renderEmiFieldSVG, validateEmiProgressive,
+  Design, Layout, Ruleset, IterationRecord, Score, Optimizer,
 } from "../core";
 
 const APP_ROOT = path.join(__dirname, "..", "..");
@@ -57,7 +58,7 @@ ipcMain.handle("schematic:open", async () => {
 });
 
 // Run the self-improvement loop, streaming each iteration's render to the UI.
-ipcMain.handle("synth:run", async (evt, opts: { example?: string; schPath?: string; iterations?: number; feedback?: string; useRules?: boolean }) => {
+ipcMain.handle("synth:run", async (evt, opts: { example?: string; schPath?: string; iterations?: number; feedback?: string; useRules?: boolean; optimizer?: Optimizer; emi?: boolean }) => {
   const sender = evt.sender;
   let design: Design;
   let name: string;
@@ -70,17 +71,24 @@ ipcMain.handle("synth:run", async (evt, opts: { example?: string; schPath?: stri
   // optionally reuse last run's learned rules (transfer)
   const ruleset: Ruleset | undefined = (opts.useRules && lastRun) ? lastRun.ruleset : undefined;
 
+  const optimizer: Optimizer = opts.optimizer ?? "oscillator";
+  const emiOn = opts.emi ?? true;
+
   // Collect render frames during the (synchronous) loop, then animate them.
-  const frames: { rec: IterationRecord; boardSVG: string; heatmapSVG: string }[] = [];
+  const frames: { rec: IterationRecord; boardSVG: string; heatmapSVG: string; oscillatorSVG: string; emiSVG: string; substrateVersion?: number }[] = [];
   const res = improve(design, {
-    iterations: opts.iterations ?? 8,
+    iterations: opts.iterations ?? 7,
     feedback: opts.feedback,
-    ruleset,
-    onIteration: (rec, best) => {
+    ruleset, optimizer, emiValidate: emiOn,
+    onIteration: (rec, best: any) => {
+      const emi = best.emi ?? (emiOn ? validateEmiProgressive(design, best.layout) : undefined);
       frames.push({
         rec,
         boardSVG: renderBoardSVG(design, best.layout, { title: name }),
         heatmapSVG: renderHeatmapSVG(design, best.layout, best.score),
+        oscillatorSVG: best.viz ? renderOscillatorSVG(best.viz) : "",
+        emiSVG: emi ? renderEmiFieldSVG(design, best.layout, emi) : "",
+        substrateVersion: best.viz?.substrateVersion,
       });
     },
   });
@@ -94,18 +102,25 @@ ipcMain.handle("synth:run", async (evt, opts: { example?: string; schPath?: stri
       rec: frames[i].rec,
       boardSVG: frames[i].boardSVG,
       heatmapSVG: frames[i].heatmapSVG,
+      oscillatorSVG: frames[i].oscillatorSVG,
+      emiSVG: frames[i].emiSVG,
+      substrateVersion: frames[i].substrateVersion,
       curveSVG: renderLearningCurveSVG(res.history.slice(0, i + 1)),
     });
-    await delay(280);
+    await delay(260);
   }
 
   const promoted = res.ruleset.rules.filter((r) => r.status === "promoted");
   const initial = res.history[0]?.rawScore ?? res.best.score.total;
+  const finalEmi = (res.best as any).emi ?? validateEmiProgressive(design, res.best.layout);
+  const sub = res.ruleset.substrate;
   return {
     name,
     components: design.components.length,
     nets: design.nets.length,
     clusters: design.clusters.map((c) => ({ kind: c.kind, refs: c.refs })),
+    optimizer,
+    substrateVersion: sub?.version,
     initialScore: initial,
     finalScore: res.best.score.total,
     improvementPct: Math.round((1 - res.best.score.total / initial) * 100),
@@ -113,7 +128,10 @@ ipcMain.handle("synth:run", async (evt, opts: { example?: string; schPath?: stri
     history: res.history,
     boardSVG: renderBoardSVG(design, res.best.layout, { title: name }),
     heatmapSVG: renderHeatmapSVG(design, res.best.layout, res.best.score),
+    oscillatorSVG: (res.best as any).viz ? renderOscillatorSVG((res.best as any).viz) : "",
+    emiSVG: renderEmiFieldSVG(design, res.best.layout, finalEmi),
     curveSVG: renderLearningCurveSVG(res.history),
+    emi: { model: finalEmi.model, converged: finalEmi.converged, convergenceDeltaPct: finalEmi.convergenceDeltaPct, levels: finalEmi.levels, sensitiveProbeMax: finalEmi.sensitiveProbeMax, verdict: finalEmi.verdict },
     rules: res.ruleset.rules.map((r) => ({ name: r.name, kind: r.kind, origin: r.origin, status: r.status })),
     learnedRules: promoted.map((r) => r.name),
   };

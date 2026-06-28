@@ -40,6 +40,14 @@
         <div class="panel-head">Controls</div>
 
         <label class="field">
+          <span class="field-label">Optimizer</span>
+          <select id="optimizer" class="select">
+            <option value="oscillator" selected>Coupled-oscillator (Kuramoto)</option>
+            <option value="anneal">Simulated annealing</option>
+          </select>
+        </label>
+
+        <label class="field">
           <span class="field-label">Iterations <em id="iter-readout">8</em></span>
           <input id="iterations" type="range" min="1" max="16" value="8" step="1" />
         </label>
@@ -53,6 +61,11 @@
         <label class="check">
           <input id="use-rules" type="checkbox" />
           <span>reuse rules from last run (transfer)</span>
+        </label>
+
+        <label class="check">
+          <input id="emi" type="checkbox" checked />
+          <span>EMI validation pass</span>
         </label>
 
         <button id="btn-run" class="btn btn-primary btn-block">
@@ -78,6 +91,8 @@
         <button class="tab is-active" data-tab="board">Board</button>
         <button class="tab" data-tab="heatmap">Risk heatmap</button>
         <button class="tab" data-tab="curve">Learning curve</button>
+        <button class="tab" data-tab="oscillator">Oscillator</button>
+        <button class="tab" data-tab="emi">EMI field</button>
         <div class="tabs-spacer"></div>
         <div id="run-state" class="run-state">idle</div>
       </div>
@@ -92,12 +107,18 @@
         <div id="view-curve" class="svg-stage">
           <div class="svg-empty">Learning curve will appear here.</div>
         </div>
+        <div id="view-oscillator" class="svg-stage">
+          <div class="svg-empty">Coupled-oscillator field will appear here.</div>
+        </div>
+        <div id="view-emi" class="svg-stage">
+          <div class="svg-empty">EMI voxel field will appear here.</div>
+        </div>
       </div>
 
       <!-- live metrics strip -->
       <div class="metrics">
         <div class="metric metric-hero">
-          <div class="metric-label">best score</div>
+          <div class="metric-label">best score <span id="m-substrate" class="substrate-chip" hidden></span></div>
           <div id="m-best" class="metric-value">—</div>
         </div>
         <div class="metric">
@@ -132,6 +153,11 @@
         <div id="hotspots" class="hotspots">
           <div class="hint">No analysis yet. Run the model to surface field-risk hotspots.</div>
         </div>
+      </section>
+
+      <section class="panel" id="emi-panel" hidden>
+        <div class="panel-head">EMI validation</div>
+        <div id="emi-body" class="emi-body"></div>
       </section>
 
       <section class="panel grow">

@@ -1,0 +1,311 @@
+{
+  "name": "buck_imu",
+  "components": 16,
+  "nets": 13,
+  "iterations": 6,
+  "optimizer": "oscillator",
+  "substrateVersion": 2,
+  "initialScore": 453.21,
+  "finalScore": 379.447878374547,
+  "improvementPct": 16,
+  "score": {
+    "total": 379.447878374547,
+    "terms": {
+      "ratsnest": 42.69994791100809,
+      "crossings": 66,
+      "courtyard": 0,
+      "offboard": 0,
+      "decap": 105.69667454350922,
+      "switchLoop": 0.07632689719993237,
+      "noisySensitive": 22.971116903406816,
+      "usbPair": 53.77656341132387,
+      "antenna": 0,
+      "highCurrent": 85.604955257766,
+      "thermal": 0,
+      "returnPath": 2.622293450333067,
+      "drc": 0
+    },
+    "drcErrors": 0,
+    "drcWarnings": 8,
+    "ratsnestLen": 42.69994791100809,
+    "ratsnestCrossings": 33,
+    "courtyardOverlaps": 0,
+    "routeCompletion": 1,
+    "switchLoopArea": 0.16961532711096083,
+    "field": {
+      "coupling": 0.08203970322645292,
+      "returnPath": 0.03277866812916334,
+      "switching": 0.0008480766355548042,
+      "antenna": 0,
+      "thermal": 0
+    },
+    "hotspots": [
+      {
+        "kind": "decap_far",
+        "severity": "medium",
+        "at": {
+          "ref": "C3",
+          "x": 47.01481835722273,
+          "y": 17.34966681478252,
+          "rot": 90,
+          "side": "front"
+        },
+        "refs": [
+          "C3",
+          "U3"
+        ],
+        "message": "C3 decoupling cap is 9.2mm from U3",
+        "suggestedAction": "place C3 within 2mm of U3 power pin"
+      }
+    ]
+  },
+  "history": [
+    {
+      "iter": 0,
+      "rawScore": 453.21,
+      "bestScore": 418.36,
+      "terms": {
+        "ratsnest": 37.469138242779266,
+        "crossings": 44,
+        "courtyard": 0,
+        "offboard": 0,
+        "decap": 165.85414702239365,
+        "switchLoop": 2.5973099708534075,
+        "noisySensitive": 46.95877314327802,
+        "usbPair": 48.7043135005577,
+        "antenna": 0,
+        "highCurrent": 72.77177240200997,
+        "thermal": 0,
+        "returnPath": 0,
+        "drc": 0
+      },
+      "drcErrors": 0,
+      "switchLoopArea": 5.77,
+      "coupling": 0.17,
+      "routeCompletion": 1,
+      "rulesActive": 1,
+      "promoted": [
+        "substrate v2",
+        "tighten_decoupling"
+      ],
+      "note": "promoted: substrate v2, tighten_decoupling"
+    },
+    {
+      "iter": 1,
+      "rawScore": 419.7,
+      "bestScore": 418.36,
+      "terms": {
+        "ratsnest": 37.469138242779266,
+        "crossings": 44,
+        "courtyard": 0,
+        "offboard": 0,
+        "decap": 165.85414702239365,
+        "switchLoop": 2.5973099708534075,
+        "noisySensitive": 46.95877314327802,
+        "usbPair": 48.7043135005577,
+        "antenna": 0,
+        "highCurrent": 72.77177240200997,
+        "thermal": 0,
+        "returnPath": 0,
+        "drc": 0
+      },
+      "drcErrors": 0,
+      "switchLoopArea": 5.77,
+      "coupling": 0.17,
+      "routeCompletion": 1,
+      "rulesActive": 1,
+      "promoted": [],
+      "note": "explored phase seeds"
+    },
+    {
+      "iter": 2,
+      "rawScore": 444.2,
+      "bestScore": 418.36,
+      "terms": {
+        "ratsnest": 37.469138242779266,
+        "crossings": 44,
+        "courtyard": 0,
+        "offboard": 0,
+        "decap": 165.85414702239365,
+        "switchLoop": 2.5973099708534075,
+        "noisySensitive": 46.95877314327802,
+        "usbPair": 48.7043135005577,
+        "antenna": 0,
+        "highCurrent": 72.77177240200997,
+        "thermal": 0,
+        "returnPath": 0,
+        "drc": 0
+      },
+      "drcErrors": 0,
+      "switchLoopArea": 5.77,
+      "coupling": 0.17,
+      "routeCompletion": 1,
+      "rulesActive": 1,
+      "promoted": [],
+      "note": "explored phase seeds"
+    },
+    {
+      "iter": 3,
+      "rawScore": 444.52,
+      "bestScore": 418.36,
+      "terms": {
+        "ratsnest": 37.469138242779266,
+        "crossings": 44,
+        "courtyard": 0,
+        "offboard": 0,
+        "decap": 165.85414702239365,
+        "switchLoop": 2.5973099708534075,
+        "noisySensitive": 46.95877314327802,
+        "usbPair": 48.7043135005577,
+        "antenna": 0,
+        "highCurrent": 72.77177240200997,
+        "thermal": 0,
+        "returnPath": 0,
+        "drc": 0
+      },
+      "drcErrors": 0,
+      "switchLoopArea": 5.77,
+      "coupling": 0.17,
+      "routeCompletion": 1,
+      "rulesActive": 1,
+      "promoted": [],
+      "note": "explored phase seeds"
+    },
+    {
+      "iter": 4,
+      "rawScore": 379.45,
+      "bestScore": 379.45,
+      "terms": {
+        "ratsnest": 42.69994791100809,
+        "crossings": 66,
+        "courtyard": 0,
+        "offboard": 0,
+        "decap": 105.69667454350922,
+        "switchLoop": 0.07632689719993237,
+        "noisySensitive": 22.971116903406816,
+        "usbPair": 53.77656341132387,
+        "antenna": 0,
+        "highCurrent": 85.604955257766,
+        "thermal": 0,
+        "returnPath": 2.622293450333067,
+        "drc": 0
+      },
+      "drcErrors": 0,
+      "switchLoopArea": 0.17,
+      "coupling": 0.08,
+      "routeCompletion": 1,
+      "rulesActive": 1,
+      "promoted": [],
+      "note": "explored phase seeds"
+    },
+    {
+      "iter": 5,
+      "rawScore": 402.33,
+      "bestScore": 379.45,
+      "terms": {
+        "ratsnest": 42.69994791100809,
+        "crossings": 66,
+        "courtyard": 0,
+        "offboard": 0,
+        "decap": 105.69667454350922,
+        "switchLoop": 0.07632689719993237,
+        "noisySensitive": 22.971116903406816,
+        "usbPair": 53.77656341132387,
+        "antenna": 0,
+        "highCurrent": 85.604955257766,
+        "thermal": 0,
+        "returnPath": 2.622293450333067,
+        "drc": 0
+      },
+      "drcErrors": 0,
+      "switchLoopArea": 0.17,
+      "coupling": 0.08,
+      "routeCompletion": 1,
+      "rulesActive": 1,
+      "promoted": [],
+      "note": "explored phase seeds"
+    }
+  ],
+  "emi": {
+    "model": "progressive_damped_wave_2p5d",
+    "converged": false,
+    "convergenceDeltaPct": 21.35908437212582,
+    "levels": [
+      {
+        "cellMm": 4,
+        "risk": 3.0222425358527207,
+        "peak": 5.17750883102417,
+        "probeEnergy": 0.7236853567650074
+      },
+      {
+        "cellMm": 2,
+        "risk": 2.99706967802203,
+        "peak": 5.4660725593566895,
+        "probeEnergy": 0.6396624726838221
+      },
+      {
+        "cellMm": 1,
+        "risk": 3.811081870160375,
+        "peak": 7.48738431930542,
+        "probeEnergy": 0.6738368663262334
+      }
+    ],
+    "sensitiveProbeMax": "USB_DP",
+    "verdict": "field risk still changing under refinement",
+    "riskByProbe": [
+      {
+        "net": "USB_DP",
+        "energy": 20184
+      },
+      {
+        "net": "USB_DM",
+        "energy": 3993
+      },
+      {
+        "net": "IMU_SDA",
+        "energy": 0
+      },
+      {
+        "net": "IMU_SCL",
+        "energy": 0
+      },
+      {
+        "net": "XTAL1",
+        "energy": 0
+      },
+      {
+        "net": "XTAL2",
+        "energy": 0
+      }
+    ]
+  },
+  "substrate": {
+    "version": 2,
+    "attractScale": 1,
+    "clusterAttract": 0.9,
+    "repelScale": 0.45,
+    "repelRadius": 12,
+    "noisySensitiveRepel": 0.8,
+    "driveScale": 1,
+    "inertia": 0.6,
+    "damping": 0.85,
+    "dt": 0.08,
+    "steps": 90,
+    "readout": {
+      "ax": 1.9518863161373885,
+      "bx": 0.7,
+      "ay": 1.701734470920637,
+      "by": 0.7
+    },
+    "condition": {
+      "antennaEdge": 1,
+      "buckTight": 1,
+      "noisyAway": 0.9589298482984304,
+      "decapNear": 1,
+      "usbBalance": 1
+    }
+  },
+  "learnedRules": [
+    "tighten_decoupling"
+  ]
+}

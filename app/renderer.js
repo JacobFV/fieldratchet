@@ -19,10 +19,12 @@
     examples:    $("examples"),
     openSch:     $("btn-open-sch"),
     loadedFile:  $("loaded-file"),
+    optimizer:   $("optimizer"),
     iterations:  $("iterations"),
     iterReadout: $("iter-readout"),
     feedback:    $("feedback"),
     useRules:    $("use-rules"),
+    emi:         $("emi"),
     run:         $("btn-run"),
     runLabel:    document.querySelector("#btn-run .btn-run-label"),
 
@@ -32,12 +34,15 @@
     runState:    $("run-state"),
     tabs:        Array.from(document.querySelectorAll(".tab")),
     stages: {
-      board:   $("view-board"),
-      heatmap: $("view-heatmap"),
-      curve:   $("view-curve"),
+      board:      $("view-board"),
+      heatmap:    $("view-heatmap"),
+      curve:      $("view-curve"),
+      oscillator: $("view-oscillator"),
+      emi:        $("view-emi"),
     },
 
-    mBest:     $("m-best"),
+    mBest:      $("m-best"),
+    mSubstrate: $("m-substrate"),
     mDrc:      $("m-drc"),
     mLoop:     $("m-loop"),
     mRoute:    $("m-route"),
@@ -51,6 +56,8 @@
     rulesPanel:    $("rules-panel"),
     rules:         $("rules"),
     hotspots:      $("hotspots"),
+    emiPanel:      $("emi-panel"),
+    emiBody:       $("emi-body"),
     log:           $("log"),
     toast:         $("toast"),
   };
@@ -82,8 +89,22 @@
     svg.style.height = "100%";
   }
 
+  // Show a muted placeholder note inside a stage (e.g. when the
+  // oscillator tab has no field because annealing was selected).
+  function setStageNote(stage, text) {
+    stage.innerHTML = `<div class="svg-note">${escapeHtml(text)}</div>`;
+  }
+
+  // Live "substrate vN" cyan chip near the best-score readout.
+  function updateSubstrate(version) {
+    if (typeof version === "number" && isFinite(version)) {
+      el.mSubstrate.textContent = "substrate v" + version;
+      el.mSubstrate.hidden = false;
+    }
+  }
+
   // ===================================================================
-  // Tabs — only toggle visibility; all three stages stay populated so
+  // Tabs — only toggle visibility; all stages stay populated so
   // switching mid-run shows the current frame for that view.
   // ===================================================================
   function activateTab(name) {
@@ -213,14 +234,25 @@
   }
 
   function appendLog(rec) {
+    const promoted = (rec.promoted && rec.promoted.length) ? rec.promoted : [];
+    // A promotion that names "substrate vN" means the OPTIMIZER itself
+    // improved — flag it cyan, distinct from green symbolic rule promotions.
+    const substrate = promoted.find(
+      (p) => typeof p === "string" && /^substrate v/i.test(p)
+    );
     const line = document.createElement("div");
-    line.className = "log-line" + (rec.promoted && rec.promoted.length ? " learned" : "");
+    line.className =
+      "log-line" +
+      (substrate ? " substrate" : (promoted.length ? " learned" : ""));
     const iter = String(rec.iter).padStart(2, " ");
     const best = String(Math.round(rec.bestScore)).padStart(4, " ");
     const note = rec.note || "";
+    const tag = substrate
+      ? `<span class="li-substrate">⟳ ${escapeHtml(substrate)}</span> `
+      : (promoted.length ? "▲ " : "Δ ");
     line.innerHTML =
       `<span class="li-iter">#${iter}</span>  best=${best}  ` +
-      (rec.promoted && rec.promoted.length ? "▲ " : "Δ ") +
+      tag +
       escapeHtml(note);
     el.log.appendChild(line);
     el.log.scrollTop = el.log.scrollHeight;
@@ -240,6 +272,10 @@
     ["mBest", "mDrc", "mLoop", "mRoute", "mCoupling"].forEach((k) => {
       el[k].textContent = "—";
     });
+    el.mSubstrate.hidden = true;
+    el.mSubstrate.textContent = "";
+    el.emiPanel.hidden = true;
+    el.emiBody.innerHTML = "";
   }
 
   // ===================================================================
@@ -305,6 +341,44 @@
     });
   }
 
+  function renderEmi(emi) {
+    if (!emi) {
+      el.emiPanel.hidden = true;
+      el.emiBody.innerHTML = "";
+      return;
+    }
+    const converged = !!emi.converged;
+    const deltaStr = (typeof emi.convergenceDeltaPct === "number")
+      ? emi.convergenceDeltaPct.toFixed(1) + "%"
+      : "—";
+    const levels = Array.isArray(emi.levels) ? emi.levels : [];
+    const rows = levels.map((lv) =>
+      `<tr>` +
+        `<td>${escapeHtml(fmt(lv.cellMm, 2))} mm</td>` +
+        `<td>${escapeHtml(fmt(lv.risk, 2))}</td>` +
+        `<td>${escapeHtml(fmt(lv.peak, 2))}</td>` +
+      `</tr>`
+    ).join("");
+
+    el.emiBody.innerHTML =
+      `<div class="emi-verdict"><span class="e-dot"></span>` +
+        `<span>${escapeHtml(emi.verdict || "")}</span></div>` +
+      `<div class="emi-meta">` +
+        `<span><span class="e-key">model</span> <span class="e-val">${escapeHtml(emi.model || "—")}</span></span>` +
+        `<span><span class="e-key">converged</span> ` +
+          `<span class="${converged ? "e-ok" : "e-no"}">${converged ? "yes" : "no"}</span></span>` +
+        `<span><span class="e-key">Δ ${escapeHtml(deltaStr)}</span> <span class="e-val">across refinement</span></span>` +
+      `</div>` +
+      (rows
+        ? `<table class="emi-table">` +
+            `<thead><tr><th>cell</th><th>risk</th><th>peak</th></tr></thead>` +
+            `<tbody>${rows}</tbody></table>`
+        : "") +
+      `<div class="emi-victim">hottest victim: ` +
+        `<span class="e-name">${escapeHtml(emi.sensitiveProbeMax || "—")}</span></div>`;
+    el.emiPanel.hidden = false;
+  }
+
   function renderSummary(result) {
     const init = Math.round(result.initialScore);
     const fin = Math.round(result.finalScore);
@@ -312,12 +386,18 @@
     const pctStr = (typeof pct === "number")
       ? (pct >= 0 ? "+" : "") + pct.toFixed(1) + "%"
       : "—";
+    const optimizer = result.optimizer || "";
+    const sv = result.substrateVersion;
+    const substrateStr = optimizer
+      ? optimizer + (typeof sv === "number" ? " substrate v" + sv : "")
+      : (typeof sv === "number" ? "substrate v" + sv : "");
     el.summary.innerHTML =
       `<span class="s-name">${escapeHtml(result.name || "")}</span>` +
       `<span>${init}</span>` +
       `<span class="arrow">→</span>` +
       `<span>${fin}</span>` +
-      `<span class="gain">(improved ${escapeHtml(pctStr)})</span>`;
+      `<span class="gain">(improved ${escapeHtml(pctStr)})</span>` +
+      (substrateStr ? `<span class="s-substrate">${escapeHtml(substrateStr)}</span>` : "");
     el.summary.hidden = false;
   }
 
@@ -345,15 +425,28 @@
     resetRunOutputs();
     setRunning(true);
 
+    const optimizer = el.optimizer.value || "oscillator";
+
     // Subscribe to frames BEFORE calling run().
     let unsubscribe = null;
     try {
       unsubscribe = api.onFrame((frame) => {
         if (!frame) return;
-        // Update all three stages so switching tabs shows current frame.
+        // Update all stages so switching tabs shows the current frame.
         injectSVG(el.stages.board, frame.boardSVG);
         injectSVG(el.stages.heatmap, frame.heatmapSVG);
         injectSVG(el.stages.curve, frame.curveSVG);
+
+        // Oscillator field — annealing produces none, so show a note.
+        if (frame.oscillatorSVG) {
+          injectSVG(el.stages.oscillator, frame.oscillatorSVG);
+        } else if (optimizer === "anneal") {
+          setStageNote(el.stages.oscillator,
+            "annealing optimizer selected — no oscillator field");
+        }
+        if (frame.emiSVG) injectSVG(el.stages.emi, frame.emiSVG);
+
+        updateSubstrate(frame.substrateVersion);
 
         if (frame.rec) {
           updateMetrics(frame.rec, frame.index, frame.total);
@@ -367,6 +460,8 @@
     }
 
     const opts = {
+      optimizer,
+      emi: el.emi.checked,
       iterations: parseInt(el.iterations.value, 10) || 8,
       feedback: el.feedback.value.trim(),
       useRules: el.useRules.checked,
@@ -383,9 +478,20 @@
         injectSVG(el.stages.heatmap, result.heatmapSVG);
         injectSVG(el.stages.curve, result.curveSVG);
 
+        if (result.oscillatorSVG) {
+          injectSVG(el.stages.oscillator, result.oscillatorSVG);
+        } else if ((result.optimizer || optimizer) === "anneal") {
+          setStageNote(el.stages.oscillator,
+            "annealing optimizer selected — no oscillator field");
+        }
+        if (result.emiSVG) injectSVG(el.stages.emi, result.emiSVG);
+
+        updateSubstrate(result.substrateVersion);
+
         renderClusters(result.clusters);
         renderRules(result.rules);
         renderHotspots(result.score && result.score.hotspots);
+        renderEmi(result.emi);
         renderSummary(result);
 
         // final metrics from the score
